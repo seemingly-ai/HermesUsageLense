@@ -52,11 +52,26 @@
   .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
   .chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
           border: 1px solid var(--border); color: var(--muted); margin-left: 4px; vertical-align: 1px; }
-  .chart { display: flex; align-items: flex-end; gap: 3px; height: 180px; margin-top: 4px; }
-  .col { flex: 1 1 0; display: flex; flex-direction: column-reverse; height: 100%; position: relative;
-         border-radius: 4px; overflow: hidden; background: var(--track); }
+  .hist-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .hist-head h2 { margin: 0; }
+  .scale-btn { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 999px;
+               padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .scale-btn:hover, .scale-btn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  .hist-wrap { display: flex; gap: 8px; margin-top: 4px; }
+  .y-axis { flex: 0 0 auto; width: 50px; display: flex; flex-direction: column; }
+  .y-unit { height: 14px; line-height: 14px; margin-bottom: 8px; font-size: 10.5px; color: var(--muted); text-align: right; }
+  .y-scale { position: relative; height: 180px; }
+  .ytick { position: absolute; right: 0; transform: translateY(50%); font-size: 10.5px; line-height: 1;
+           color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .plot { flex: 1 1 auto; min-width: 0; position: relative; }
+  .plot .grid { position: absolute; left: 0; right: 0; top: 0; height: 180px; pointer-events: none; z-index: 0; }
+  .plot .grid i { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--border); }
+  .chart { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: 3px; height: 180px; }
+  .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column-reverse; height: 100%; position: relative;
+         border-radius: 4px; overflow: hidden; background: transparent; }
   .col .seg { width: 100%; }
-  .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 5px; }
+  .x-axis { position: relative; height: 15px; margin-top: 6px; color: var(--muted); font-size: 10.5px; line-height: 1; }
+  .xtick { position: absolute; top: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
   .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
   .proj { border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; margin-top: 8px; }
@@ -168,6 +183,7 @@ function pctColor(p) { return p >= 95 ? '#dc2626' : p >= 80 ? '#d97706' : 'var(-
 
 let DATA = null;
 let TAB = 'overview';
+let HIST_LOG = false;
 const EMBEDDED = window.__DATA__ || null;   // snapshot.html inlines the data; live page fetches it
 
 async function load() {
@@ -289,7 +305,7 @@ const GLOSSARY = {
   'col-task': ['Aufgabe', 'Typ der Nebenaufgabe (task in session_model_usage).'],
 
   // Verlauf
-  'hist-head': ['Input-Tokens pro Tag (log-Skala, gestapelt nach Agent)', 'Ein Balken pro Tag. Die Höhe nutzt eine Log-Skala: 10× mehr Tokens wirken als gleicher Zuwachs, kleine Tage bleiben sichtbar. Segmente = Anteil je Agent.'],
+  'hist-head': ['Input-Tokens pro Tag (gestapelt nach Agent)', 'Ein Balken pro Tag, linear skaliert: doppelte Tokens = doppelte Höhe. Über den Schalter rechts lässt sich auf eine Log-Skala umstellen, damit auch kleine Tage sichtbar bleiben. Segmente = Anteil je Agent.'],
   'col-date': ['Datum', 'Kalendertag (lokale Zeit).'],
   'col-sessions-day': ['Sessions', 'Sessions, die an diesem Tag aktiv waren.'],
 
@@ -472,20 +488,83 @@ function render() {
   if (TAB === 'history') {
     const days = d.daily;
     const agents = d.agents_seen;
-    const log = v => Math.log10(1 + Math.max(0, v));
-    const max = Math.max(...days.map(x => log(x.input)), 1);
-    html += `<div class="card"><h2>${T('hist-head')}</h2>` +
-      `<div class="chart">` + days.map(x => {
-        const tot = log(x.input);
-        const h = max > 0 ? (tot / max) * 100 : 0;
-        const segs = agents.filter(a => (x.by_agent[a] || [0])[0] > 0).map(a => {
-          const v = x.by_agent[a][0];
-          const sh = tot > 0 ? (log(v) / tot) * h : 0;
-          return `<div class="seg" style="height:${sh.toFixed(2)}%;background:${color(a)}"></div>`;
-        }).join('');
-        return `<div class="col" data-tip="${esc(x.date + ': ' + num(x.input) + ' Input-Tokens, ' + num(x.sessions) + ' Sessions')}">${segs || `<div class="seg" style="height:${(h).toFixed(2)}%;background:var(--track)"></div>`}</div>`;
-      }).join('') + `</div>` +
-      `<div class="axis"><span>${days.length ? days[0].date.slice(5) : ''}</span><span>${days.length ? days[days.length - 1].date.slice(5) : ''}</span></div>` +
+    // Lineare Skala ist Standard; im Log-Modus werden Balken und Achse aus derselben Transformation abgeleitet.
+    const logT = v => Math.log10(1 + Math.max(0, v));
+    const tfn = HIST_LOG ? logT : (v => Math.max(0, v || 0));
+    const maxVal = Math.max(1, ...days.map(x => x.input || 0));
+    let top, ticks;
+    if (HIST_LOG) {
+      top = 1;
+      while (top < maxVal) top *= 10;
+      ticks = [0];
+      for (let t = (top >= 1e6 ? 1e3 : 1); t <= top; t *= 10) ticks.push(t);
+    } else {
+      const raw = maxVal / 4;
+      const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+      const step = [1, 2, 2.5, 5, 10].map(c => c * mag).find(s => s >= raw) || mag * 10;
+      top = Math.ceil(maxVal / step) * step;
+      ticks = [];
+      for (let v = 0; v <= top + step / 2; v += step) ticks.push(v);
+    }
+    const tTop = tfn(top);
+    const posPct = v => {
+      if (!(tTop > 0)) return 0;
+      if (HIST_LOG) return (tfn(v) / tTop) * 100;
+      return (Math.max(0, v || 0) / top) * 100;
+    };
+    const tickLabel = n => {
+      n = n || 0;
+      if (n === 0) return '0';
+      const fmt = x => (Math.round(x * 100) / 100).toString().replace('.', ',');
+      if (n >= 1e9) return fmt(n / 1e9) + 'Mrd';
+      if (n >= 1e6) return fmt(n / 1e6) + 'Mio';
+      if (n >= 1e3) return fmt(n / 1e3) + 'k';
+      return nf.format(n);
+    };
+    const nDays = days.length;
+    const xTicks = [];
+    if (nDays) {
+      const k = Math.min(nDays, 6);
+      const seen = new Set();
+      for (let i = 0; i < k; i++) {
+        const idx = k === 1 ? 0 : Math.round(i * (nDays - 1) / (k - 1));
+        if (!seen.has(idx)) { seen.add(idx); xTicks.push(idx); }
+      }
+      if (!seen.has(nDays - 1)) xTicks.push(nDays - 1);
+    }
+    const yLabels = ticks.slice().reverse().map(t =>
+      `<span class="ytick" style="bottom:${posPct(t).toFixed(2)}%">${tickLabel(t)}</span>`).join('');
+    const gridLines = ticks.map(t => {
+      const p = posPct(t);
+      const bottom = p >= 99.99 ? 'calc(100% - 1px)' : p.toFixed(2) + '%';
+      return `<i style="bottom:${bottom}"></i>`;
+    }).join('');
+    const xLabels = xTicks.map(idx => {
+      const date = days[idx].date || '';
+      const lab = date.slice(8, 10) + '.' + date.slice(5, 7) + '.';
+      const pos = ((idx + 0.5) / nDays) * 100;
+      const anchor = idx === 0 ? 'left:0;transform:none'
+        : idx === nDays - 1 ? 'left:auto;right:0;transform:none'
+        : `left:${pos.toFixed(2)}%;transform:translateX(-50%)`;
+      return `<span class="xtick" style="${anchor}">${esc(lab)}</span>`;
+    }).join('');
+    const chartHtml = days.map(x => {
+      const h = posPct(x.input);
+      const parts = agents.map(a => ({ a, v: (x.by_agent[a] || [0])[0] || 0 })).filter(p => p.v > 0);
+      const sumT = parts.reduce((s, p) => s + tfn(p.v), 0);
+      const segs = parts.map(p => {
+        const sh = sumT > 0 ? (tfn(p.v) / sumT) * h : 0;
+        return `<div class="seg" data-h="${sh.toFixed(2)}" style="height:${sh.toFixed(2)}%;background:${color(p.a)}"></div>`;
+      }).join('');
+      return `<div class="col" data-tip="${esc(x.date + ': ' + num(x.input) + ' Input-Tokens, ' + num(x.sessions) + ' Sessions')}" data-h="${h.toFixed(2)}">` +
+        `${segs || `<div class="seg" data-h="${h.toFixed(2)}" style="height:${h.toFixed(2)}%;background:var(--track)"></div>`}</div>`;
+    }).join('');
+    html += `<div class="card"><div class="hist-head"><h2>${T('hist-head')}</h2>` +
+      `<button class="scale-btn" id="histScale" type="button" aria-label="Skala umschalten (linear/log)" aria-pressed="${HIST_LOG}">Skala: ${HIST_LOG ? 'Log' : 'Linear'}</button></div>` +
+      `<div class="hist-wrap"><div class="y-axis"><div class="y-unit">Tokens</div><div class="y-scale">${yLabels}</div></div>` +
+      `<div class="plot"><div class="grid" aria-hidden="true">${gridLines}</div>` +
+      `<div class="chart">${chartHtml}</div>` +
+      `<div class="x-axis">${xLabels}</div></div></div>` +
       `<div class="legend">` + agents.map(a => `<span><i style="background:${color(a)}"></i>${esc(a)}</span>`).join('') + `</div></div>`;
     html += `<div class="card"><h2>Tage</h2><div class="scroll"><table>
       <thead><tr><th>${T('col-date')}</th><th>${T('col-sessions-day')}</th><th>${T('col-input')}</th><th>${T('col-output')}</th>${d.has_prices ? `<th>${T('col-cost')}</th>` : ''}</tr></thead><tbody>` +
@@ -502,6 +581,7 @@ function render() {
   }
   el('main').innerHTML = html;
   if (TAB === 'models') { const b = el('savePrices'); if (b) b.addEventListener('click', savePrices); }
+  if (TAB === 'history') { const b = el('histScale'); if (b) b.addEventListener('click', () => { HIST_LOG = !HIST_LOG; render(); }); }
   el('note').textContent = 'Quelle: state.db aller Hermes-Profile (HERMES_HOME) + Kanban-Boards (worker_session_id-Verknüpfung). Kosten: ' +
     (DATA.has_prices
       ? 'geschätzt aus deinen Angaben im Tab Modelle (€ pro 100 Mio Tokens, inkl. Nebenaufgaben); keine Provider-Abrechnung. '

@@ -43,5 +43,32 @@ for (const t of ['overview','context','agents','projects','models','history','se
 ctx.__fake={dataset:{tipKey:'ctx-window'},getBoundingClientRect:()=>({left:50,top:50,width:80,height:16,bottom:66}),classList:{add(){},remove(){}}};
 vm.runInContext(`showTip(__fake); window.__tipAfterShow = el('tip').textContent; hideTip();`, ctx);
 ok((ctx.window.__tipAfterShow||'').includes('context_length'), 'showTip sets tooltip text');
+// ---- Verlauf: Achsen/Ticks/Raster, lineare Standard-Skala, Log-Toggle ----
+vm.runInContext("HIST_LOG=false; TAB='history'; render();", ctx);
+const hh=mk('main').innerHTML;
+ok(/class="y-axis"/.test(hh) && hh.includes('Tokens'),'history y-axis + unit');
+ok((hh.match(/class="ytick"/g)||[]).length>=3,'history y-ticks');
+ok(/<div class="grid"[^>]*>(?:(?!<\/div>)[\s\S])*<i /.test(hh),'history grid lines');
+ok((hh.match(/class="xtick"/g)||[]).length>=3,'history x-ticks');
+ok(/class="scale-btn"[^>]*id="histScale"/.test(hh),'history scale toggle');
+const colParts=hh.split('<div class="col"').slice(1);
+ok(colParts.length>0,'history columns');
+let segSumOk=colParts.length>0;
+for(const cp of colParts){
+  const cm=cp.match(/data-h="([\d.]+)"/);
+  if(!cm){segSumOk=false;break;}
+  const colH=parseFloat(cm[1]);
+  const segHs=[...cp.matchAll(/class="seg"[^>]*data-h="([\d.]+)"/g)].map(m=>parseFloat(m[1]));
+  if(!segHs.length){segSumOk=false;break;}
+  const sum=segHs.reduce((a,b)=>a+b,0);
+  if(Math.abs(sum-colH)>Math.max(0.05,colH*0.01)){segSumOk=false;break;}
+}
+ok(segSumOk,'history segments sum to day bar (linear)');
+vm.runInContext("HIST_LOG=true; TAB='history'; render();", ctx);
+const hl=mk('main').innerHTML;
+ok(hl!==hh && hl.includes('Skala: Log'),'history log toggle rerender');
+ok(!/undefined|NaN/.test(hl),'history log undefined/NaN');
+ok((hl.match(/class="ytick"/g)||[]).length>=3,'history log y-ticks');
+vm.runInContext("HIST_LOG=false;", ctx);
 console.log('glossary keys: '+keys.length+', T() uses: '+new Set(used).size);
 console.log(fails? 'render check FAILED '+fails : 'render check: ALL OK');
