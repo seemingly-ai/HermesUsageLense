@@ -16,12 +16,11 @@ Browser am Desktop oder Handy im LAN geöffnet.
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-informational.svg)
 ![Keine Abhängigkeiten](https://img.shields.io/badge/dependencies-none-success.svg)
 
-> **Demo:** [`docs/index.html`](docs/index.html) ist ein komplett
-> eigenständiger Snapshot mit erfundenen Beispieldaten (3 Agenten, 4 Projekte,
-> 2 Modelle, eingetragene Preise, Kontext-Tab). Lokal herunterladen und im
-> Browser öffnen – oder direkt über
-> [htmlpreview](https://seemingly-ai.github.io/HermesUsageLense/demo.html).
-> Kein Server nötig, keine echten Daten enthalten.
+> **Demo im Browser:** <https://seemingly-ai.github.io/HermesUsageLense/> –
+> ein komplett eigenständiger Snapshot mit erfundenen Beispieldaten (3 Agenten,
+> 4 Projekte, 2 Modelle, eingetragene Preise, Kontext-Tab), gehostet über GitHub
+> Pages aus [`docs/index.html`](docs/index.html). Kein Server nötig, keine echten
+> Daten enthalten. Die Datei lässt sich auch herunterladen und offline öffnen.
 
 ## Inhaltsverzeichnis
 
