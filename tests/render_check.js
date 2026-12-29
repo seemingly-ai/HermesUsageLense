@@ -69,6 +69,19 @@ const hl=mk('main').innerHTML;
 ok(hl!==hh && hl.includes('Skala: Log'),'history log toggle rerender');
 ok(!/undefined|NaN/.test(hl),'history log undefined/NaN');
 ok((hl.match(/class="ytick"/g)||[]).length>=3,'history log y-ticks');
+// Geometrie: Y-Label-Position == Rasterlinien-Position (gleiche Prozentwerte),
+// und .y-scale beginnt bündig mit .grid/.chart (Tokens-Label aus dem Flow).
+for(const [label,h] of [['linear',hh],['log',hl]]){
+  const tickPos=[...h.matchAll(/class="ytick" style="bottom:([\d.]+)%"/g)].map(m=>m[1]).sort();
+  const gridPos=[...h.matchAll(/<i style="bottom:([\d.]+)%"><\/i>/g)].map(m=>m[1]).sort();
+  ok(tickPos.length>=3 && JSON.stringify(tickPos)===JSON.stringify(gridPos),`history ${label} ytick y == gridline y`);
+}
+const style=html.match(/<style>([\s\S]*?)<\/style>/)[1];
+ok(/\.y-unit\s*\{[^}]*position:\s*absolute/.test(style)&&!/\.y-unit\s*\{[^}]*margin-bottom/.test(style),'history y-unit out of flow (no 22px offset)');
+ok(/\.y-axis\s*\{[^}]*\}/.test(style)&&!/\.y-axis\s*\{[^}]*flex-direction:\s*column/.test(style),'history y-axis no column flow before y-scale');
+ok(/\.y-scale\s*\{\s*position:\s*relative;\s*height:\s*180px;\s*\}/.test(style)
+   &&/\.plot \.grid\s*\{[^}]*top:\s*0;\s*height:\s*180px/.test(style)
+   &&/\.chart\s*\{[^}]*height:\s*180px/.test(style),'history y-scale/grid/chart share top=0 and 180px');
 vm.runInContext("HIST_LOG=false;", ctx);
 console.log('glossary keys: '+keys.length+', T() uses: '+new Set(used).size);
 console.log(fails? 'render check FAILED '+fails : 'render check: ALL OK');

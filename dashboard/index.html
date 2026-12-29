@@ -57,9 +57,10 @@
   .scale-btn { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 999px;
                padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .scale-btn:hover, .scale-btn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
-  .hist-wrap { display: flex; gap: 8px; margin-top: 4px; }
-  .y-axis { flex: 0 0 auto; width: 50px; display: flex; flex-direction: column; }
-  .y-unit { height: 14px; line-height: 14px; margin-bottom: 8px; font-size: 10.5px; color: var(--muted); text-align: right; }
+  .hist-wrap { position: relative; display: flex; gap: 8px; margin-top: 20px; }
+  .y-axis { flex: 0 0 auto; width: 50px; }
+  .y-unit { position: absolute; top: -16px; left: 0; width: 50px; height: 14px; line-height: 14px;
+            font-size: 10.5px; color: var(--muted); text-align: right; }
   .y-scale { position: relative; height: 180px; }
   .ytick { position: absolute; right: 0; transform: translateY(50%); font-size: 10.5px; line-height: 1;
            color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -534,11 +535,8 @@ function render() {
     }
     const yLabels = ticks.slice().reverse().map(t =>
       `<span class="ytick" style="bottom:${posPct(t).toFixed(2)}%">${tickLabel(t)}</span>`).join('');
-    const gridLines = ticks.map(t => {
-      const p = posPct(t);
-      const bottom = p >= 99.99 ? 'calc(100% - 1px)' : p.toFixed(2) + '%';
-      return `<i style="bottom:${bottom}"></i>`;
-    }).join('');
+    const gridLines = ticks.map(t =>
+      `<i style="bottom:${posPct(t).toFixed(2)}%"></i>`).join('');
     const xLabels = xTicks.map(idx => {
       const date = days[idx].date || '';
       const lab = date.slice(8, 10) + '.' + date.slice(5, 7) + '.';
