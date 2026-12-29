@@ -270,7 +270,8 @@ Profil) – erkannt an den Zeilen
 
 ## Hover-Infos (Glossar)
 
-Jeder Fachbegriff im Dashboard ist unterstrichen und trägt ein kleines `?`.
+Jeder Fachbegriff im Dashboard ist leicht eingefärbt (Akzentton, beim Überfahren
+vollständig Akzentfarbe) – ohne Unterstreichung oder `?`-Zeichen.
 Mauszeiger darüber (oder Tippen/Fokusieren auf dem Handy) öffnet ein kleines
 Fenster mit zwei Teilen: was der Wert misst und – wo sinnvoll – welchen Einfluss
 eine Änderung der Einstellung hat.

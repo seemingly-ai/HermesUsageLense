@@ -84,8 +84,8 @@
   .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; line-height: 1.5; }
   .hidden { display: none; }
   .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
-  .tip { border-bottom: 1px dotted var(--muted); cursor: help; }
-  .tip::after { content: '?'; font-size: 9px; vertical-align: super; margin-left: 1px; opacity: .7; font-weight: 500; }
+  .tip { cursor: help; color: color-mix(in srgb, var(--text) 78%, var(--accent)); }
+  .tip:hover, .tip:focus-visible { color: var(--accent); outline: none; }
   .col[data-tip] { cursor: help; }
   #tip { position: fixed; left: 0; top: 0; z-index: 60; max-width: min(320px, calc(100vw - 16px)); padding: 8px 10px;
          border-radius: 10px; background: var(--text); color: var(--card); font-size: 12.5px; line-height: 1.45;
