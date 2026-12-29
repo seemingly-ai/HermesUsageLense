@@ -1,9 +1,9 @@
-// Renders every tab of a self-contained dashboard file (default: examples/demo.html) in a Node VM.
+// Renders every tab of a self-contained dashboard file (default: docs/index.html) in a Node VM.
 //   node tests/render_check.js [file.html]
 
 const fs=require('fs'), vm=require('vm');
 const isDemo = !process.argv[2];
-const html=fs.readFileSync(process.argv[2] || require('path').join(__dirname,'..','examples','demo.html'),'utf8');
+const html=fs.readFileSync(process.argv[2] || require('path').join(__dirname,'..','docs','index.html'),'utf8');
 const blocks=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 const els={}; const mk=id=>els[id]||(els[id]={id,innerHTML:'',textContent:'',value:'',style:{},dataset:{},addEventListener(){},className:'',classList:{toggle(){},add(){},remove(){}}});
 const document={getElementById:mk, querySelectorAll:()=>[], querySelector:()=>null};

@@ -16,7 +16,7 @@ Browser am Desktop oder Handy im LAN geöffnet.
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-informational.svg)
 ![Keine Abhängigkeiten](https://img.shields.io/badge/dependencies-none-success.svg)
 
-> **Demo:** [`examples/demo.html`](examples/demo.html) ist ein komplett
+> **Demo:** [`docs/index.html`](docs/index.html) ist ein komplett
 > eigenständiger Snapshot mit erfundenen Beispieldaten (3 Agenten, 4 Projekte,
 > 2 Modelle, eingetragene Preise, Kontext-Tab). Lokal herunterladen und im
 > Browser öffnen – oder direkt über
@@ -430,8 +430,9 @@ HermesUsageLense/
 │   ├── hermes-usage-dashboard.service
 │   ├── hermes-usage-snapshot.service
 │   └── hermes-usage-snapshot.timer
+├── docs/
+│   └── index.html                 eigenständiger Demo-Snapshot (erfundene Daten), via GitHub Pages
 ├── examples/
-│   ├── demo.html                 eigenständiger Demo-Snapshot (erfundene Daten)
 │   └── demo-data.json            die zugrunde liegenden Beispieldaten
 └── tests/
     ├── test_usage_stats.py       Smoke-Test gegen ein synthetisches HERMES_HOME
@@ -442,7 +443,7 @@ HermesUsageLense/
 
 ```bash
 python3 tests/test_usage_stats.py    # baut ein Wegwerf-HERMES_HOME, prüft Summen, Projekte, Kontext, Kosten
-node tests/render_check.js           # rendert examples/demo.html in allen 7 Tabs, sucht undefined/NaN, prüft Glossar/Tooltips
+node tests/render_check.js           # rendert docs/index.html in allen 7 Tabs, sucht undefined/NaN, prüft Glossar/Tooltips
 node tests/render_check.js path/zu/index.html   # optional anderer Datei mit eingebetteten Daten
 ```
 
@@ -480,4 +481,4 @@ models/prices, history, sessions) plus an offline snapshot. Install with
 `python3 scripts/usage_server.py` directly. Prices are entered in EUR per 100
 million tokens via the Models tab or `POST /api/prices`; costs are estimates.
 There is no authentication — keep it on a trusted LAN. See
-[`examples/demo.html`](examples/demo.html) for a demo with synthetic data.*
+[`docs/index.html`](docs/index.html) for a demo with synthetic data.*
