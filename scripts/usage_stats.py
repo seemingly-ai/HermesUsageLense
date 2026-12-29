@@ -137,6 +137,96 @@ def _load_projects():
     return projects, sess_map, title_map
 
 
+# ---- blocked kanban cards ("Wartet auf dich") -----------------------------
+ATTN_REASON_CHARS = 600
+ATTN_KIND_ORDER = {"needs_input": 0, "capability": 1, "dependency": 2}
+
+
+def _load_attention(projects: dict) -> dict:
+    """Every blocked card across all boards, read-only from kanban.db.
+
+    Reason/kind come from the latest task_events row of kind 'blocked' (that is
+    what the worker wrote when it blocked); older boards without that table
+    still contribute id, title and assignee.
+    """
+    now = time.time()
+    cards = []
+    boards = 0
+    failed = 0
+    for db in sorted(glob.glob(os.path.join(HERMES, "kanban", "boards", "*", "kanban.db"))):
+        slug = os.path.basename(os.path.dirname(db))
+        boards += 1
+        try:
+            c = _ro(db)
+            cols = {r[1] for r in c.execute("pragma table_info(tasks)")}
+            if not {"id", "title", "status"} <= cols:
+                c.close()
+                continue
+            ev_cols = set()
+            if c.execute("select 1 from sqlite_master where type='table' and name='task_events'").fetchone():
+                ev_cols = {r[1] for r in c.execute("pragma table_info(task_events)")}
+            want = [f for f in ("assignee", "priority", "created_at", "body", "block_kind", "block_recurrences")
+                    if f in cols]
+            query = "select id, title, status" + "".join(", " + f for f in want) + " from tasks where status='blocked'"
+            for r in c.execute(query):
+                def val(name, default=None):
+                    return r[name] if name in cols else default
+                tid = r["id"]
+                kind = str(val("block_kind") or "")
+                rec = int(val("block_recurrences", 0) or 0)
+                reason, blocked_at, source_status = "", None, None
+                if {"task_id", "kind", "payload", "created_at"} <= ev_cols:
+                    ev = c.execute(
+                        "select payload, created_at from task_events where task_id=? and kind='blocked'"
+                        " order by id desc limit 1", (tid,)).fetchone()
+                    if ev:
+                        blocked_at = int(ev["created_at"] or 0) or None
+                        try:
+                            payload = json.loads(ev["payload"] or "{}")
+                        except Exception:
+                            payload = {}
+                        if isinstance(payload, dict):
+                            reason = str(payload.get("reason") or "").strip()
+                            kind = str(payload.get("kind") or kind)
+                            rec = int(payload.get("recurrences") or rec or 0)
+                            source_status = payload.get("source_status")
+                # Cards created already blocked (triage question cards) only carry
+                # reason "initial_status" in the event; the actual question sits in body.
+                if not reason or reason == "initial_status":
+                    body = str(val("body") or "").strip()
+                    if body:
+                        reason = body
+                if not blocked_at:
+                    blocked_at = int(val("created_at") or 0) or None
+                if len(reason) > ATTN_REASON_CHARS:
+                    reason = reason[:ATTN_REASON_CHARS].rstrip() + "…"
+                cards.append({
+                    "id": tid,
+                    "title": (r["title"] or "(ohne Titel)"),
+                    "board": slug,
+                    "board_name": (projects.get(slug) or {}).get("name") or slug,
+                    "assignee": val("assignee") or "",
+                    "priority": int(val("priority", 0) or 0),
+                    "kind": kind,
+                    "reason": reason,
+                    "blocked_at": blocked_at,
+                    "ago_seconds": int(max(0, now - blocked_at)) if blocked_at else None,
+                    "recurrences": rec,
+                    "source_status": source_status,
+                })
+            c.close()
+        except Exception:
+            failed += 1
+    cards.sort(key=lambda x: (ATTN_KIND_ORDER.get(x["kind"], 3), -(x["blocked_at"] or 0)))
+    return {
+        "total": len(cards),
+        "boards_checked": boards,
+        "boards_blocked": len({x["board"] for x in cards}),
+        "cards": cards,
+        "errors": failed,
+    }
+
+
 def _profile_dbs():
     out = {"default": os.path.join(HERMES, "state.db")}
     for p in sorted(glob.glob(os.path.join(HERMES, "profiles", "*", "state.db"))):
@@ -487,6 +577,7 @@ def build() -> dict:
             for k, v in sorted(agent.items(), key=lambda kv: -kv[1]["input"])
         ],
         "by_project": sorted(project_rows, key=lambda r: -r["input"]),
+        "attention": _load_attention(projects),
         "by_model": [
             {"model": k[0], "provider": k[1],
              **{kk: (round(vv, 4) if kk == "cost" else int(vv)) for kk, vv in v.items()}}

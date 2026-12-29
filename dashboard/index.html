@@ -92,6 +92,18 @@
          font-weight: 400; text-align: left; white-space: normal; text-transform: none; letter-spacing: 0;
          box-shadow: 0 8px 24px rgba(0, 0, 0, .25); pointer-events: none; opacity: 0; transition: opacity .12s ease; }
   #tip.on { opacity: 1; }
+  .card.attn { border-left: 3px solid #d97706; }
+  .attn-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+  .attn-card .t { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+  .attn-card .m { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .attn-card .m b { color: var(--text); font-weight: 600; }
+  .attn-card .r { font-size: 12.5px; margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .attn-card.mini .r { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .kind { font-size: 11px; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--muted); white-space: nowrap; }
+  .kind.needs_input { background: #dc2626; }
+  .kind.capability { background: #d97706; }
+  .kind.dependency { background: #2563eb; }
+  .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
   @media (max-width: 430px) {
     .bar-row { grid-template-columns: 92px 1fr auto; font-size: 12.5px; }
     h1 { font-size: 19px; }
@@ -110,6 +122,7 @@
 
   <nav class="tabs" id="tabs" role="tablist">
     <button class="tab on" data-tab="overview" data-tip-key="tab-overview">Übersicht</button>
+    <button class="tab" data-tab="attention" data-tip-key="tab-attention">Wartet auf dich</button>
     <button class="tab" data-tab="context" data-tip-key="tab-context">Kontext</button>
     <button class="tab" data-tab="agents" data-tip-key="tab-agents">Agenten</button>
     <button class="tab" data-tab="projects" data-tip-key="tab-projects">Projekte</button>
@@ -165,6 +178,22 @@ function ago(sec) {
 }
 function pctStr(x) { return (x || 0).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + '%'; }
 function pctColor(p) { return p >= 95 ? '#dc2626' : p >= 80 ? '#d97706' : 'var(--accent)'; }
+const KIND_LABEL = { needs_input: 'Entscheidung nötig', capability: 'fehlt Zugang/Mittel', dependency: 'wartet auf Karte', transient: 'vorübergehend' };
+function kindLabel(k) { return KIND_LABEL[k] || (k ? String(k) : 'blockiert'); }
+function attnCard(c, mini) {
+  const k = c.kind || '';
+  const bits = [`<span class="chip">${T('att-board')}: ${esc(c.board_name || c.board)}</span>`,
+    `<span class="kind ${esc(k)}" data-tip-key="att-kind">${esc(kindLabel(k))}</span>`];
+  if (c.assignee) bits.push(`<span>${T('att-assignee')}: <b>${esc(c.assignee)}</b></span>`);
+  if (c.ago_seconds != null) bits.push(`<span>${T('att-since')}: ${esc(ago(c.ago_seconds))} (${esc(when(c.blocked_at))})</span>`);
+  if (c.recurrences > 1) bits.push(`<span>${num(c.recurrences)}× blockiert</span>`);
+  return `<div class="attn-card${mini ? ' mini' : ''}">
+    <div class="t">${esc(c.title)}</div>
+    <div class="m">${bits.join('')}</div>
+    ${c.reason ? `<div class="r"><span data-tip-key="att-reason">${esc(GLOSSARY['att-reason'][0])}</span>: ${esc(c.reason)}</div>` : ''}
+    ${mini ? '' : `<div class="m"><span class="code">${T('att-id')}: ${esc(c.id)}</span><span class="code">hermes kanban --board ${esc(c.board)} unblock ${esc(c.id)}</span></div>`}
+  </div>`;
+}
 
 let DATA = null;
 let TAB = 'overview';
@@ -185,6 +214,8 @@ async function load() {
   }
   if (DATA.agent_colors) Object.assign(COLORS, DATA.agent_colors);
   el('sub').textContent = 'Stand ' + DATA.generated_local + ' · ' + DATA.kpis.sessions + ' Sessions · ' + DATA.kpis.api_calls + ' API-Calls';
+  const ab = document.querySelector('.tab[data-tab="attention"]');
+  if (ab) ab.textContent = 'Wartet auf dich' + (DATA.attention && DATA.attention.total ? ' (' + DATA.attention.total + ')' : '');
   render();
 }
 
@@ -210,6 +241,16 @@ const GLOSSARY = {
   'tab-models': ['Modelle', 'Preise eintragen (€ pro 100 Mio Tokens), Verbrauch je Modell/Provider und Nebenaufgaben wie Kompression.'],
   'tab-history': ['Verlauf', 'Input-Tokens pro Tag, gestapelt nach Agent, und Tagestabelle.'],
   'tab-sessions': ['Sessions', 'Die 15 Sessions mit dem größten Input-Token-Verbrauch.'],
+
+  // Wartet auf dich (blockierte Kanban-Karten)
+  'tab-attention': ['Wartet auf dich', 'Alle Kanban-Karten im Status blocked über sämtliche Boards – read-only aus den kanban.db-Dateien gelesen, ohne Eingriff in die Boards.'],
+  'att-head': ['Blockierte Karten', 'Karten, deren Worker nicht weiterkamen. Mehr blockierte Karten = mehr Projekte warten auf dich; sinkt die Zahl, läuft wieder etwas. Freigeben im Kanban-Board (Karte → Unblock) oder per CLI.'],
+  'att-kind': ['Blockier-Grund', 'needs_input = braucht deine Entscheidung/Antwort; capability = fehlt Zugang, Tool oder Recht; dependency = wartet auf eine andere Karte; transient = vorübergehender Fehler.'],
+  'att-assignee': ['Zuständig', 'Profil, das an der Karte arbeitet bzw. an das sie zum Weiterarbeiten zurückgeht.'],
+  'att-since': ['Seit', 'Zeitpunkt der letzten Blockierung – also wie lange die Karte schon auf dich wartet.'],
+  'att-reason': ['Warum blockiert', 'Begründung aus dem letzten blocked-Ereignis der Karte (Task-Event in kanban.db), gekürzt auf 600 Zeichen.'],
+  'att-id': ['Karten-ID', 'Interne ID der Karte (t_…). Zusammen mit dem Board-Slug für hermes kanban --board <slug> unblock <id> nutzbar.'],
+  'att-board': ['Board', 'Kanban-Board bzw. Projekt, zu dem die Karte gehört.'],
 
   // KPIs
   'k-sessions': ['Sessions', 'Zählt jede gespeicherte Session in state.db – ein Chat, ein Cron-Lauf und jeder Worker-Lauf sind je eine Session.'],
@@ -352,6 +393,14 @@ function render() {
   const k = d.kpis;
   let html = '';
   if (TAB === 'overview') {
+    const att = d.attention || { total: 0, cards: [] };
+    if (att.total > 0) {
+      const shown = att.cards.slice(0, 5);
+      html += `<div class="card attn"><h2>${T('att-head')} (${num(att.total)})</h2>` +
+        shown.map(c => attnCard(c, true)).join('') +
+        (att.total > shown.length ? `<p class="hint">… und ${num(att.total - shown.length)} weitere im Tab „Wartet auf dich“.</p>`
+          : `<p class="hint">Tippen für Details und Freigabe-Befehl: Tab „Wartet auf dich“.</p>`) + `</div>`;
+    }
     html += `<section class="kpis">
       <div class="kpi"><div class="v">${num(k.sessions)}</div><div class="l">${T('k-sessions')}</div></div>
       <div class="kpi"><div class="v">${num(k.api_calls)}</div><div class="l">${T('k-calls')}</div></div>
@@ -367,6 +416,14 @@ function render() {
     html += `<div class="card"><h2>${T('by-source')}</h2>${bars(d.by_source, r => r.source, r => r.input, maxS)}</div>`;
     const maxP = Math.max(...d.by_project.map(r => r.input), 1);
     html += `<div class="card"><h2>${T('by-project')}</h2>${bars(d.by_project, r => r.name, r => r.input, maxP)}</div>`;
+  }
+  if (TAB === 'attention') {
+    const att = d.attention || { total: 0, boards_checked: 0, cards: [] };
+    html += `<div class="card attn"><h2>${T('att-head')} (${num(att.total)})</h2>` +
+      (att.total
+        ? att.cards.map(c => attnCard(c, false)).join('')
+        : `<div class="empty">Nichts blockiert – alle Karten laufen oder sind erledigt.</div>`) +
+      `<p class="hint">Gelesen direkt aus <code>kanban.db</code> aller ${num(att.boards_checked)} Boards (nur lesend, kein Eingriff). Freigeben im Kanban-Board (Karte → Unblock) oder mit dem angezeigten Befehl – die Karte geht dann zurück in die Warteschlange bzw. wartet wieder auf ihren Worker.</p></div>`;
   }
   if (TAB === 'context') {
     const c = d.context || { profiles: [], sessions: [], compactions: [] };

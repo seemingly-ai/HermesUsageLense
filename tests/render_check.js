@@ -11,7 +11,7 @@ const ctx={document, window:{}, console, fetch:()=>new Promise(()=>{}), Intl, Da
 vm.createContext(ctx); for(const b of blocks) vm.runInContext(b, ctx);
 let fails=0; const ok=(c,m)=>{ if(!c){fails++; console.log('FAIL',m);} };
 vm.runInContext(`DATA = window.__DATA__;`, ctx);
-for (const t of ['overview','context','agents','projects','models','history','sessions']) {
+for (const t of ['overview','attention','context','agents','projects','models','history','sessions']) {
   vm.runInContext(`TAB='${t}'; render();`, ctx);
   const h=mk('main').innerHTML;
   ok(h.length>200,'tab '+t+' '+h.length);
@@ -32,7 +32,7 @@ for(const k of keys){
 }
 const used=[...html.matchAll(/\bT\('([^']+)'/g)].map(m=>m[1]);
 for(const k of new Set(used)) ok(keys.includes(k),'missing glossary key '+k);
-for (const t of ['overview','context','agents','projects','models','history','sessions']) {
+for (const t of ['overview','attention','context','agents','projects','models','history','sessions']) {
   vm.runInContext(`TAB='${t}'; render();`, ctx);
   const h=mk('main').innerHTML;
   const tips=[...h.matchAll(/data-tip-key="([^"]+)"/g)].map(m=>m[1]);

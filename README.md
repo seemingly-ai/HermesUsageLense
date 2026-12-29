@@ -42,11 +42,12 @@ Browser am Desktop oder Handy im LAN geöffnet.
 
 ## Was es kann
 
-Das Dashboard ist eine einzelne HTML-Datei mit sieben Tabs:
+Das Dashboard ist eine einzelne HTML-Datei mit acht Tabs:
 
 | Tab | Zeigt |
 | --- | --- |
-| **Übersicht** | KPI-Kacheln (Sessions, API-Calls, Input/Output-Tokens, Tool-Calls, Reasoning, geschätzte Kosten) und Balken: Input-Tokens nach Agent, Quelle und Projekt |
+| **Übersicht** | KPI-Kacheln (Sessions, API-Calls, Input/Output-Tokens, Tool-Calls, Reasoning, geschätzte Kosten) und Balken: Input-Tokens nach Agent, Quelle und Projekt; ganz oben – sobald es welche gibt – die blockierten Kanban-Karten |
+| **Wartet auf dich** | Alle Kanban-Karten im Status `blocked` über sämtliche Boards: Grund-Typ (`needs_input`, `capability`, `dependency`), Begründung aus dem letzten `blocked`-Ereignis (bzw. dem Kartentext bei Triage-Rückfragen), zuständiges Profil, wie lange blockiert, Board und fertiger Freigabe-Befehl `hermes kanban --board <slug> unblock <id>` |
 | **Kontext** | Zuletzt aktive Session mit Auslastung des Kontextfensters (belegt / Schwelle / Rest / Nachrichten), Schwellen je Profil, die letzten Kompressionen |
 | **Agenten** | Tabelle je Profil (z. B. `default`, `researcher`, `reviewer`): Sessions, Calls, Tokens, Tools, Ø Input/Call, Kosten |
 | **Projekte** | Balken + Projekt-Karten aus den Kanban-Boards: Tokens, Sessions, Kosten, erledigte/offene/blockierte Aufgaben |
@@ -442,7 +443,7 @@ HermesUsageLense/
 
 ```bash
 python3 tests/test_usage_stats.py    # baut ein Wegwerf-HERMES_HOME, prüft Summen, Projekte, Kontext, Kosten
-node tests/render_check.js           # rendert docs/index.html in allen 7 Tabs, sucht undefined/NaN, prüft Glossar/Tooltips
+node tests/render_check.js           # rendert docs/index.html in allen 8 Tabs, sucht undefined/NaN, prüft Glossar/Tooltips
 node tests/render_check.js path/zu/index.html   # optional anderer Datei mit eingebetteten Daten
 ```
 

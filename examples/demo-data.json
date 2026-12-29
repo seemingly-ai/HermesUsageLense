@@ -1090,5 +1090,41 @@
    }
   ],
   "compactions_total": 3
+ },
+ "attention": {
+  "total": 2,
+  "boards_checked": 4,
+  "boards_blocked": 2,
+  "errors": 0,
+  "cards": [
+   {
+    "id": "t_7c1f02ab",
+    "title": "Website-Texte final abnehmen",
+    "board": "website-relaunch",
+    "board_name": "Website Relaunch",
+    "assignee": "builder",
+    "priority": 1,
+    "kind": "needs_input",
+    "reason": "Rückfrage an dich: Soll die Startseite die neue Bildsprache schon zeigen oder erst nach dem Fotoshooting? Ohne Antwort bleibt der Entwurf stehen.",
+    "blocked_at": 1798540000,
+    "ago_seconds": 4471,
+    "recurrences": 1,
+    "source_status": "running"
+   },
+   {
+    "id": "t_9d44be10",
+    "title": "Literaturverzeichnis exportieren",
+    "board": "thesis-notes",
+    "board_name": "Thesis Notes",
+    "assignee": "builder",
+    "priority": 0,
+    "kind": "capability",
+    "reason": "LaTeX fehlt im Container (kein pdflatex/biber), Export kann hier nicht gebaut werden.",
+    "blocked_at": 1798530000,
+    "ago_seconds": 14471,
+    "recurrences": 2,
+    "source_status": "running"
+   }
+  ]
  }
 }

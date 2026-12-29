@@ -33,8 +33,11 @@ def make_home(root: str) -> None:
       api_call_count int, input_tokens int, output_tokens int);
     """
     kschema = """
-    create table tasks (id text, title text, status text);
+    create table tasks (id text, title text, status text, assignee text, priority int,
+      created_at int, body text, block_kind text, block_recurrences int);
     create table task_runs (task_id text, status text, metadata text);
+    create table task_events (id integer primary key, task_id text, run_id text, kind text,
+      payload text, created_at int);
     """
     c = sqlite3.connect(os.path.join(root, "state.db"))
     c.executescript(schema)
@@ -50,7 +53,17 @@ def make_home(root: str) -> None:
 
     k = sqlite3.connect(os.path.join(board, "kanban.db"))
     k.executescript(kschema)
-    k.execute("insert into tasks values ('t1', 'Do something', 'done')")
+    k.execute("insert into tasks values ('t1', 'Do something', 'done', null, 0, ?, null, null, 0)", (now - 200,))
+    k.execute("insert into tasks values ('t2', 'Warte auf Antwort', 'blocked', 'builder', 1, ?, null, 'needs_input', 2)",
+              (now - 500,))
+    k.execute("insert into tasks values ('t3', 'Rueckfrage an Nutzer', 'blocked', 'triage', 0, ?, ?, null, 0)",
+              (now - 300, "**Frage:** Soll X oder Y gelten?"))
+    k.execute("insert into task_events (task_id, run_id, kind, payload, created_at) values (?,?,?,?,?)",
+              ("t3", "r2", "blocked", json.dumps({"reason": "initial_status", "status": "blocked"}), now - 300))
+    k.execute("insert into task_events (task_id, run_id, kind, payload, created_at) values (?,?,?,?,?)",
+              ("t2", "r1", "blocked",
+               json.dumps({"reason": "Braucht Entscheidung: SQLite oder JSON?", "kind": "needs_input", "recurrences": 2}),
+               now - 400))
     k.execute("insert into task_runs values ('t1', 'done', ?)", (json.dumps({"worker_session_id": "s-worker"}),))
     k.commit(); k.close()
 
@@ -105,6 +118,18 @@ def main() -> int:
     ok("demo-project" in projs and projs["demo-project"]["name"] == "Demo Projekt", "kanban project name")
     ok(projs["demo-project"]["sessions"] == 1, "worker session linked via worker_session_id")
     ok(projs["demo-project"]["tasks_done"] == 1, "task counts")
+    ok(projs["demo-project"]["tasks_blocked"] == 2, "blocked task counted")
+    att = d["attention"]
+    ok(att["total"] == 2 and att["boards_checked"] == 1 and att["boards_blocked"] == 1, f"attention counts {att}")
+    cards = {c["id"]: c for c in att["cards"]}
+    ok("Soll X oder Y" in cards.get("t3", {}).get("reason", ""), f"initial_status falls back to body {cards.get('t3')}")
+    ok(att["cards"][0]["kind"] == "needs_input", "needs_input sorts first")
+    card = cards.get("t2") or {}
+    ok(card.get("id") == "t2" and card.get("board") == "demo-project"
+       and card.get("board_name") == "Demo Projekt" and card.get("assignee") == "builder", f"attention card {card}")
+    ok(card.get("kind") == "needs_input" and "SQLite" in card.get("reason", "")
+       and card.get("recurrences") == 2 and (card.get("blocked_at") or 0) > 0
+       and card.get("ago_seconds") >= 0, f"attention event {card}")
     ok("general" in projs, "fallback project for default profile")
     ok("nicht-zugeordnet" in projs and d["unlinked_sessions"] == 1, "unlinked session of other profile")
     ctx = d["context"]
