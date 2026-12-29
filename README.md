@@ -1,4 +1,4 @@
-# Tokenledger
+# HermesUsageLense
 
 *Nutzungs-Dashboard für Hermes Agent.*
 
@@ -20,7 +20,7 @@ Browser am Desktop oder Handy im LAN geöffnet.
 > eigenständiger Snapshot mit erfundenen Beispieldaten (3 Agenten, 4 Projekte,
 > 2 Modelle, eingetragene Preise, Kontext-Tab). Lokal herunterladen und im
 > Browser öffnen – oder direkt über
-> [htmlpreview](https://htmlpreview.github.io/?https://github.com/seemingly-ai/tokenledger/blob/main/examples/demo.html).
+> [htmlpreview](https://htmlpreview.github.io/?https://github.com/seemingly-ai/hermes-usage-lense/blob/main/examples/demo.html).
 > Kein Server nötig, keine echten Daten enthalten.
 
 ## Inhaltsverzeichnis
@@ -83,8 +83,8 @@ Dazu:
 ### Schnellweg (Linux, systemd-User-Service)
 
 ```bash
-git clone git@github.com:seemingly-ai/tokenledger.git
-cd tokenledger
+git clone git@github.com:seemingly-ai/hermes-usage-lense.git
+cd hermes-usage-lense
 ./install.sh
 ```
 
@@ -415,7 +415,7 @@ Der mitgelieferte systemd-Timer schreibt ihn stündlich neu.
 ## Projektstruktur
 
 ```
-tokenledger/
+hermes-usage-lense/
 ├── README.md
 ├── LICENSE                       MIT
 ├── install.sh                    kopiert Dateien, rendert & startet systemd-Units
