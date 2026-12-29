@@ -1,0 +1,8 @@
+[Unit]
+Description=Write the offline snapshot of the Hermes usage dashboard
+After=hermes-usage-dashboard.service
+
+[Service]
+Type=oneshot
+ExecStart=@PYTHON@ @HERMES_HOME@/scripts/usage_snapshot.py
+Environment=HERMES_HOME=@HERMES_HOME@

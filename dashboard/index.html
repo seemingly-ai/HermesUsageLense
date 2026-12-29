@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171a21">
+<title>Hermes Nutzung</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f5f7; --card: #ffffff; --text: #14161a; --muted: #6b7280;
+    --border: #e3e6eb; --accent: #2563eb; --track: #e9ecf1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e1014; --card: #171a21; --text: #e8eaed; --muted: #98a2b3;
+            --border: #262b36; --accent: #60a5fa; --track: #222733; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 14px 14px 40px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  h1 { font-size: 21px; margin: 2px 0 2px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  button.refresh { background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 2px;
+          position: sticky; top: 0; background: var(--bg); z-index: 5; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: 0 0 auto; border: 1px solid var(--border); background: var(--card); color: var(--muted);
+         padding: 8px 13px; border-radius: 999px; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+  .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; margin-top: 14px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 13px; }
+  .kpi .v { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .kpi .l { color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+          padding: 14px; margin-top: 12px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; font-weight: 620; letter-spacing: 0.01em; }
+  .bar-row { display: grid; grid-template-columns: 108px 1fr auto; gap: 9px; align-items: center;
+             padding: 5px 0; font-size: 13px; }
+  .bar-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-row .track { height: 9px; border-radius: 6px; background: var(--track); overflow: hidden; }
+  .bar-row .fill { height: 100%; border-radius: 6px; }
+  .bar-row .val { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; text-align: right; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: right;
+           font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 550; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  tr:last-child td { border-bottom: 0; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
+  .chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+          border: 1px solid var(--border); color: var(--muted); margin-left: 4px; vertical-align: 1px; }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 180px; margin-top: 4px; }
+  .col { flex: 1 1 0; display: flex; flex-direction: column-reverse; height: 100%; position: relative;
+         border-radius: 4px; overflow: hidden; background: var(--track); }
+  .col .seg { width: 100%; }
+  .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 5px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+  .proj { border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; margin-top: 8px; }
+  .proj .t { font-weight: 600; font-size: 13.5px; }
+  .proj .d { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+  .proj .m { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+  .proj .m b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sess { padding: 9px 0; border-bottom: 1px solid var(--border); }
+  .sess:last-child { border-bottom: 0; }
+  .sess .st { font-size: 13.5px; overflow-wrap: anywhere; }
+  .sess .sm { color: var(--muted); font-size: 12px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 14px; line-height: 1.5; }
+  .meter { height: 8px; border-radius: 5px; background: var(--track); overflow: hidden; width: 72px; }
+  .meter > i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+  .bigbar { height: 12px; border-radius: 7px; background: var(--track); overflow: hidden; margin: 10px 0 4px; }
+  .bigbar > i { display: block; height: 100%; border-radius: 7px; background: var(--accent); }
+  input.price { width: 88px; padding: 6px 8px; font: inherit; font-size: 13px; text-align: right;
+    background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+    font-variant-numeric: tabular-nums; }
+  input.price:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .savebar { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  button.primary { background: var(--accent); color: #fff; border: 0; border-radius: 10px;
+    padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button.primary:disabled { opacity: .55; }
+  .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; line-height: 1.5; }
+  .hidden { display: none; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  @media (max-width: 430px) {
+    .bar-row { grid-template-columns: 92px 1fr auto; font-size: 12.5px; }
+    h1 { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Hermes Nutzung</h1>
+      <div class="sub" id="sub">lädt …</div>
+    </div>
+    <button class="refresh" id="refresh" type="button">Aktualisieren</button>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button class="tab on" data-tab="overview">Übersicht</button>
+    <button class="tab" data-tab="context">Kontext</button>
+    <button class="tab" data-tab="agents">Agenten</button>
+    <button class="tab" data-tab="projects">Projekte</button>
+    <button class="tab" data-tab="models">Modelle</button>
+    <button class="tab" data-tab="history">Verlauf</button>
+    <button class="tab" data-tab="sessions">Sessions</button>
+  </nav>
+
+  <main id="main"><div class="empty">Lade Daten …</div></main>
+
+  <p class="note" id="note"></p>
+</div>
+
+<script>
+const COLORS = {
+  default: '#7c3aed', researcher: '#2563eb', reviewer: '#059669', writer: '#0891b2',
+  builder: '#d97706', triage: '#0f766e', sonst: '#64748b'
+};
+const nf = new Intl.NumberFormat('de-DE');
+function num(n) { return nf.format(Math.round(n || 0)); }
+function short(n) {
+  n = n || 0;
+  if (n >= 1e9) return (n / 1e9).toFixed(2).replace('.', ',') + ' Mrd';
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e8 ? 1 : 2).replace('.', ',') + ' Mio';
+  if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace('.', ',') + ' Tsd';
+  return nf.format(n);
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function color(key) { return COLORS[key] || COLORS.sonst; }
+function shortModel(m) { m = String(m || ''); return m.indexOf('/') >= 0 ? m.split('/').pop() : m; }
+function euro(x) { return (x || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }); }
+function priceStr(v) { return v ? String(Math.round(v * 100) / 100).replace('.', ',') : ''; }
+function toNum(s) {
+  s = String(s == null ? '' : s).trim().replace(/\s/g, '').replace(',', '.');
+  if (s === '') return 0;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+function el(id) { return document.getElementById(id); }
+function q(sel, root) { return (root || document).querySelector(sel); }
+function when(ts) {
+  return new Date(ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+function ago(sec) {
+  if (sec == null) return '';
+  if (sec < 90) return 'gerade eben';
+  if (sec < 3600) return 'vor ' + Math.round(sec / 60) + ' Min';
+  if (sec < 86400) return 'vor ' + (sec / 3600).toFixed(sec < 36000 ? 1 : 0).replace('.', ',') + ' Std';
+  return 'vor ' + Math.round(sec / 86400) + ' Tg';
+}
+function pctStr(x) { return (x || 0).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + '%'; }
+function pctColor(p) { return p >= 95 ? '#dc2626' : p >= 80 ? '#d97706' : 'var(--accent)'; }
+
+let DATA = null;
+let TAB = 'overview';
+const EMBEDDED = window.__DATA__ || null;   // snapshot.html inlines the data; live page fetches it
+
+async function load() {
+  el('main').innerHTML = '<div class="empty">Lade Daten …</div>';
+  try {
+    const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    DATA = await r.json();
+  } catch (e) {
+    if (EMBEDDED) { DATA = EMBEDDED; }
+    else {
+      el('main').innerHTML = '<div class="empty">Daten konnten nicht geladen werden: ' + esc(e.message) + '</div>';
+      return;
+    }
+  }
+  if (DATA.agent_colors) Object.assign(COLORS, DATA.agent_colors);
+  el('sub').textContent = 'Stand ' + DATA.generated_local + ' · ' + DATA.kpis.sessions + ' Sessions · ' + DATA.kpis.api_calls + ' API-Calls';
+  render();
+}
+
+function bars(rows, labelFn, valueFn, max) {
+  if (!rows.length) return '<div class="empty">Keine Daten</div>';
+  return rows.map(r => {
+    const v = valueFn(r);
+    const pct = max > 0 ? Math.max(v > 0 ? 1.5 : 0, (v / max) * 100) : 0;
+    return `<div class="bar-row"><div class="name">${esc(labelFn(r))}</div>` +
+      `<div class="track"><div class="fill" style="width:${pct.toFixed(2)}%;background:${color(r.agent || r.slug || r.source || r.task)}"></div></div>` +
+      `<div class="val">${short(v)}</div></div>`;
+  }).join('');
+}
+
+function render() {
+  const d = DATA;
+  const k = d.kpis;
+  let html = '';
+  if (TAB === 'overview') {
+    html += `<section class="kpis">
+      <div class="kpi"><div class="v">${num(k.sessions)}</div><div class="l">Sessions</div></div>
+      <div class="kpi"><div class="v">${num(k.api_calls)}</div><div class="l">API-Calls</div></div>
+      <div class="kpi"><div class="v">${short(k.input)}</div><div class="l">Input-Tokens</div></div>
+      <div class="kpi"><div class="v">${short(k.output)}</div><div class="l">Output-Tokens</div></div>
+      <div class="kpi"><div class="v">${num(k.tools)}</div><div class="l">Tool-Calls</div></div>
+      <div class="kpi"><div class="v">${short(k.reasoning)}</div><div class="l">Reasoning-Tokens</div></div>
+      ${d.has_prices ? `<div class="kpi"><div class="v">${euro(k.cost)}</div><div class="l">Kosten (geschätzt)</div></div>` : ''}
+    </section>`;
+    const maxA = Math.max(...d.by_agent.map(r => r.input), 1);
+    html += `<div class="card"><h2>Input-Tokens nach Agent</h2>${bars(d.by_agent, r => r.agent, r => r.input, maxA)}</div>`;
+    const maxS = Math.max(...d.by_source.map(r => r.input), 1);
+    html += `<div class="card"><h2>Input-Tokens nach Quelle</h2>${bars(d.by_source, r => r.source, r => r.input, maxS)}</div>`;
+    const maxP = Math.max(...d.by_project.map(r => r.input), 1);
+    html += `<div class="card"><h2>Input-Tokens nach Projekt</h2>${bars(d.by_project, r => r.name, r => r.input, maxP)}</div>`;
+  }
+  if (TAB === 'context') {
+    const c = d.context || { profiles: [], sessions: [], compactions: [] };
+    const ses = c.sessions || [];
+    const s = ses[0];
+    if (!s) {
+      html += `<div class="card"><div class="empty">Keine Session mit Nutzungsdaten gefunden.</div></div>`;
+    } else {
+      const p = Math.min(100, s.pct_threshold);
+      html += `<div class="card"><h2>Zuletzt aktive Session</h2>
+        <div class="sess"><div class="st">${esc(s.title)}</div>
+          <div class="sm"><span class="chip" style="background:${color(s.agent)};border-color:transparent;color:#fff">${esc(s.agent)}</span><span class="chip">${esc(s.project)}</span>
+          ${when(s.last_activity)} (${ago(s.ago_seconds)}) · ${num(s.messages)} Nachrichten · ${esc(shortModel(s.model))}</div></div>
+        <div class="bigbar"><i style="width:${p.toFixed(1)}%;background:${pctColor(p)}"></i></div>
+        <div class="sub"><b>${num(s.used)}</b> von <b>${num(s.threshold)}</b> Tokens bis zur Kompression (${pctStr(s.pct_threshold)}) · noch <b>${num(s.headroom)}</b> Tokens Luft · Fenster ${num(s.window)} Tokens (${pctStr(s.pct_window)} belegt)</div></div>`;
+      html += `<section class="kpis">
+        <div class="kpi"><div class="v">${short(s.used)}</div><div class="l">aktuell belegt (Prompt-Tokens)</div></div>
+        <div class="kpi"><div class="v">${short(s.threshold)}</div><div class="l">Kompression ab</div></div>
+        <div class="kpi"><div class="v">${num(s.window)}</div><div class="l">Kontextfenster Modell</div></div>
+        <div class="kpi"><div class="v">${short(s.headroom)}</div><div class="l">Rest bis Kompression</div></div>
+        <div class="kpi"><div class="v">${num(c.compactions_total)}</div><div class="l">Kompressionen (Logs)</div></div>
+      </section>`;
+    }
+    html += `<div class="card"><h2>Sessions der letzten 7 Tage (${num(ses.length)} von ${num(c.sessions_count)})</h2><div class="scroll"><table>
+      <thead><tr><th>Session</th><th>Agent</th><th>Projekt</th><th>Belegt</th><th>Schwelle</th><th>Auslastung</th><th>Rest</th><th>Nachr.</th><th>zuletzt</th></tr></thead><tbody>` +
+      ses.map(x => {
+        const p = Math.min(100, x.pct_threshold);
+        return `<tr><td>${esc(x.title)}</td><td>${esc(x.agent)}</td><td>${esc(x.project)}</td>
+          <td>${num(x.used)}</td><td>${num(x.threshold)}</td>
+          <td><div style="display:flex;align-items:center;gap:6px;justify-content:flex-end"><div class="meter"><i style="width:${p.toFixed(1)}%;background:${pctColor(p)}"></i></div>${pctStr(x.pct_threshold)}</div></td>
+          <td>${num(x.headroom)}</td><td>${num(x.messages)}</td><td>${ago(x.ago_seconds)}</td></tr>`;
+      }).join('') + `</tbody></table></div>
+      <p class="hint">„Belegt“ = prompt_tokens des letzten Provider-Calls dieser Session (System-Prompt + Tools + Verlauf), nicht die aufsummierten Input-Tokens. Nach ~30 Min Ruhe kann idle_compact den Wert beim nächsten Gebrauch senken.</p></div>`;
+    const profs = c.profiles || [];
+    html += `<div class="card"><h2>Schwellen je Profil</h2><div class="scroll"><table>
+      <thead><tr><th>Profil</th><th>Fenster</th><th>Schwelle</th><th>Regel</th><th>threshold_tokens</th><th>Pruning ab</th><th>Idle-Kompakt</th><th>Micro</th><th>letzte N</th><th>Ziel-Tail</th></tr></thead><tbody>` +
+      profs.map(p => {
+        const rule = p.floor_applied ? `${String(p.base_ratio).replace('.', ',')} → ${String(p.effective_ratio).replace('.', ',')} (Floor)` : String(p.base_ratio).replace('.', ',');
+        return `<tr><td>${esc(p.profile)}</td><td>${num(p.window)}</td><td><b>${num(p.threshold)}</b></td><td>${esc(rule)}</td>
+          <td>${p.threshold_tokens ? num(p.threshold_tokens) : '–'}</td><td>${p.prune ? num(p.prune) : '–'}</td>
+          <td>${p.idle_compact_s ? Math.round(p.idle_compact_s / 60) + ' Min' : 'aus'}</td><td>${p.micro_compact ? 'an' : 'aus'}</td>
+          <td>${p.protect_last_n || '–'}</td><td>${p.target_ratio ? Math.round(p.target_ratio * 100) + '%' : '–'}</td></tr>`;
+      }).join('') + `</tbody></table></div>
+      <p class="hint">Schwelle = min(threshold × Fenster, threshold_tokens); bei Fenstern unter 512K wird threshold auf 0,75 angehoben (Floor, wirkt nur nach oben). Ziel-Tail = target_ratio × wirksame Schwelle, das bleibt nach dem Zusammenfassen ungefähr übrig; die letzten N Nachrichten bleiben unverändert.</p></div>`;
+    const comp = c.compactions || [];
+    html += `<div class="card"><h2>Letzte Kompressionen</h2>` + (comp.length ? `<div class="scroll"><table>
+      <thead><tr><th>Zeit</th><th>Session</th><th>Agent</th><th>Tokens vorher → nachher</th><th>Nachrichten</th></tr></thead><tbody>` +
+      comp.map(e => `<tr><td>${esc(e.time)}</td><td>${esc(e.title)}</td><td>${esc(e.agent)}</td>
+        <td>${e.before ? num(e.before) + ' → ' : ''}${num(e.after)}${e.before ? ` <span class="sub">(−${Math.round(100 * (1 - e.after / e.before))}%)</span>` : ''}</td>
+        <td>${e.messages_from != null ? num(e.messages_from) + ' → ' : ''}${num(e.messages_to)}</td></tr>`).join('') +
+      `</tbody></table></div>` : `<div class="empty">Keine Kompression im aktuellen Log gefunden.</div>`) +
+      `<p class="hint">Aus den agent.log-Dateien (Profil default + Worker-Profile); „vorher“ sind die groben Schätzwerte aus dem Log, „nachher“ der Tail, der anschließend per Provider-Usage bestätigt wird. Ältere Einträge fallen mit der Log-Rotation weg.</p></div>`;
+  }
+  if (TAB === 'agents') {
+    const rows = d.by_agent.slice().sort((a, b) => b.input - a.input);
+    html += `<div class="card"><h2>Agenten</h2><div class="scroll"><table>
+      <thead><tr><th>Agent</th><th>Sessions</th><th>Calls</th><th>Input</th><th>Output</th><th>Tools</th><th>Ø In/Call</th>${d.has_prices ? '<th>Kosten</th>' : ''}</tr></thead><tbody>` +
+      rows.map(r => `<tr><td><span class="chip" style="background:${color(r.agent)};border-color:transparent;color:#fff">${esc(r.agent)}</span></td>
+        <td>${num(r.sessions)}</td><td>${num(r.api_calls)}</td><td>${short(r.input)}</td><td>${short(r.output)}</td>
+        <td>${num(r.tools)}</td><td>${short(r.api_calls ? r.input / r.api_calls : 0)}</td>${d.has_prices ? `<td>${euro(r.cost)}</td>` : ''}</tr>`).join('') +
+      `</tbody></table></div></div>`;
+    html += `<div class="card"><h2>Input-Tokens nach Agent</h2>${bars(rows, r => r.agent, r => r.input, Math.max(...rows.map(r => r.input), 1))}</div>`;
+  }
+  if (TAB === 'projects') {
+    const rows = d.by_project.slice().sort((a, b) => b.input - a.input);
+    const maxP = Math.max(...rows.map(r => r.input), 1);
+    html += `<div class="card"><h2>Projekte</h2>${bars(rows, r => r.name, r => r.input, maxP)}</div>`;
+    html += `<div class="card"><h2>Projekt-Karten</h2>` + rows.map(p => {
+      const donePct = p.tasks_done + p.tasks_open > 0 ? Math.round(100 * p.tasks_done / (p.tasks_done + p.tasks_open)) : 0;
+      return `<div class="proj"><div class="t">${esc(p.name)}</div>${p.description ? `<div class="d">${esc(p.description)}</div>` : ''}
+        <div class="m"><span>Sessions <b>${num(p.sessions)}</b></span><span>Calls <b>${num(p.api_calls)}</b></span>
+        <span>Input <b>${short(p.input)}</b></span><span>Output <b>${short(p.output)}</b></span>
+        ${d.has_prices ? `<span>Kosten <b>${euro(p.cost)}</b></span>` : ''}
+        ${p.tasks_done + p.tasks_open > 0 ? `<span>Karten <b>${p.tasks_done}/${p.tasks_done + p.tasks_open}</b> (${donePct}%)</span><span>Runs <b>${num(p.runs)}</b></span>` : ''}
+        ${p.tasks_blocked ? `<span>blockiert <b>${num(p.tasks_blocked)}</b></span>` : ''}</div></div>`;
+    }).join('') + `</div>`;
+  }
+  if (TAB === 'models') {
+    const priceRows = d.by_model_total || [];
+    html += `<div class="card"><h2>Preise eintragen (€ pro 100 Mio Tokens)</h2>` +
+      `<div class="scroll"><table><thead><tr><th>Modell</th><th>Input €/100M</th><th>Output €/100M</th>` +
+      `<th>Input gesamt</th><th>Output gesamt</th><th>Kosten</th></tr></thead><tbody>` +
+      priceRows.map(r => `<tr><td>${esc(shortModel(r.model))}</td>
+        <td><input class="price" type="text" inputmode="decimal" autocomplete="off" data-model="${esc(r.model)}" data-kind="in" value="${priceStr(r.price_in)}" placeholder="0" aria-label="Input-Preis ${esc(r.model)}"></td>
+        <td><input class="price" type="text" inputmode="decimal" autocomplete="off" data-model="${esc(r.model)}" data-kind="out" value="${priceStr(r.price_out)}" placeholder="0" aria-label="Output-Preis ${esc(r.model)}"></td>
+        <td>${short(r.input)}</td><td>${short(r.output)}</td>
+        <td class="cost">${r.price_in || r.price_out ? euro(r.cost) : '–'}</td></tr>`).join('') +
+      `</tbody></table></div>` +
+      `<div class="savebar"><button class="primary" id="savePrices" type="button">Preise speichern</button><span class="sub" id="saveMsg"></span></div>` +
+      `<p class="hint">Kosten = Tokens ÷ 100 Mio × Preis. Leer oder 0 = wird nicht berechnet. Tipp: Listenpreise deines Anbieters je 1 Mio Tokens mit 100 multiplizieren (0,15 → 15). Preise gelten je Modellname, über alle Provider; gespeichert in <code>dashboard/prices.json</code> im Hermes-Verzeichnis (<code>HERMES_HOME</code>).</p></div>`;
+    const models = d.by_model.filter(m => m.input + m.output > 0 || m.sessions > 0);
+    html += `<div class="card"><h2>Modelle (Hauptsessions)</h2><div class="scroll"><table>
+      <thead><tr><th>Modell</th><th>Provider</th><th>Sessions</th><th>Calls</th><th>Input</th><th>Output</th>${d.has_prices ? '<th>Kosten</th>' : ''}</tr></thead><tbody>` +
+      models.map(r => `<tr><td>${esc(r.model)}</td><td>${esc(r.provider)}</td><td>${num(r.sessions)}</td>
+        <td>${num(r.api_calls)}</td><td>${short(r.input)}</td><td>${short(r.output)}</td>${d.has_prices ? `<td>${euro(r.cost)}</td>` : ''}</tr>`).join('') +
+      `</tbody></table></div></div>`;
+    html += `<div class="card"><h2>Nebenaufgaben</h2><div class="scroll"><table>
+      <thead><tr><th>Aufgabe</th><th>Modell</th><th>Calls</th><th>Input</th><th>Output</th>${d.has_prices ? '<th>Kosten</th>' : ''}</tr></thead><tbody>` +
+      d.by_task.map(r => `<tr><td>${esc(r.task)}</td><td>${esc(shortModel(r.model))}</td>
+        <td>${num(r.api_calls)}</td><td>${short(r.input)}</td><td>${short(r.output)}</td>${d.has_prices ? `<td>${euro(r.cost)}</td>` : ''}</tr>`).join('') +
+      `</tbody></table></div></div>`;
+  }
+  if (TAB === 'history') {
+    const days = d.daily;
+    const agents = d.agents_seen;
+    const log = v => Math.log10(1 + Math.max(0, v));
+    const max = Math.max(...days.map(x => log(x.input)), 1);
+    html += `<div class="card"><h2>Input-Tokens pro Tag (log-Skala, gestapelt nach Agent)</h2>` +
+      `<div class="chart">` + days.map(x => {
+        const tot = log(x.input);
+        const h = max > 0 ? (tot / max) * 100 : 0;
+        const segs = agents.filter(a => (x.by_agent[a] || [0])[0] > 0).map(a => {
+          const v = x.by_agent[a][0];
+          const sh = tot > 0 ? (log(v) / tot) * h : 0;
+          return `<div class="seg" style="height:${sh.toFixed(2)}%;background:${color(a)}"></div>`;
+        }).join('');
+        return `<div class="col" title="${x.date}: ${num(x.input)} Input, ${num(x.sessions)} Sessions">${segs || `<div class="seg" style="height:${(h).toFixed(2)}%;background:var(--track)"></div>`}</div>`;
+      }).join('') + `</div>` +
+      `<div class="axis"><span>${days.length ? days[0].date.slice(5) : ''}</span><span>${days.length ? days[days.length - 1].date.slice(5) : ''}</span></div>` +
+      `<div class="legend">` + agents.map(a => `<span><i style="background:${color(a)}"></i>${esc(a)}</span>`).join('') + `</div></div>`;
+    html += `<div class="card"><h2>Tage</h2><div class="scroll"><table>
+      <thead><tr><th>Datum</th><th>Sessions</th><th>Input</th><th>Output</th>${d.has_prices ? '<th>Kosten</th>' : ''}</tr></thead><tbody>` +
+      days.slice().reverse().map(x => `<tr><td>${x.date}</td><td>${num(x.sessions)}</td><td>${short(x.input)}</td><td>${short(x.output)}</td>${d.has_prices ? `<td>${euro(x.cost)}</td>` : ''}</tr>`).join('') +
+      `</tbody></table></div></div>`;
+  }
+  if (TAB === 'sessions') {
+    html += `<div class="card"><h2>Grösste Sessions nach Input-Tokens</h2>` + d.sessions_top.map(s => {
+      const when = new Date(s.at * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      return `<div class="sess"><div class="st">${esc(s.title)}</div>
+        <div class="sm"><span class="chip" style="background:${color(s.agent)};border-color:transparent;color:#fff">${esc(s.agent)}</span>
+        <span class="chip">${esc(s.project)}</span> ${when} · ${short(s.input)} in · ${short(s.output)} out · ${num(s.api_calls)} Calls · ${num(s.tools)} Tools${s.cost ? ' · ' + euro(s.cost) : ''}</div></div>`;
+    }).join('') + `</div>`;
+  }
+  el('main').innerHTML = html;
+  if (TAB === 'models') { const b = el('savePrices'); if (b) b.addEventListener('click', savePrices); }
+  el('note').textContent = 'Quelle: state.db aller Hermes-Profile (HERMES_HOME) + Kanban-Boards (worker_session_id-Verknüpfung). Kosten: ' +
+    (DATA.has_prices
+      ? 'geschätzt aus deinen Angaben im Tab Modelle (€ pro 100 Mio Tokens, inkl. Nebenaufgaben); keine Provider-Abrechnung. '
+      : 'nur berechnet, wenn im Tab Modelle Preise eingetragen sind. ') +
+    'Stand ' + DATA.generated_local + ' · ' + DATA.unlinked_sessions + ' Sessions ohne Projektzuordnung.';
+}
+
+async function savePrices() {
+  const inputs = Array.prototype.slice.call(document.querySelectorAll('input.price'));
+  const models = {};
+  let bad = null;
+  inputs.forEach(inp => {
+    const m = inp.dataset.model, kind = inp.dataset.kind;
+    const v = toNum(inp.value);
+    if (Number.isNaN(v) || v < 0) { bad = inp; return; }
+    if (!models[m]) models[m] = { in: 0, out: 0 };
+    models[m][kind] = v;
+  });
+  const msg = el('saveMsg');
+  if (bad) { msg.textContent = 'Bitte nur Zahlen ≥ 0 eingeben (Komma oder Punkt).'; bad.focus(); return; }
+  const btn = el('savePrices');
+  btn.disabled = true;
+  msg.textContent = 'speichert …';
+  try {
+    const r = await fetch('/api/prices', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ models })
+    });
+    const res = await r.json();
+    if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
+    await load();
+    if (el('saveMsg')) el('saveMsg').textContent = 'gespeichert (' + res.saved + ' Modelle mit Preis)';
+  } catch (e) {
+    msg.textContent = 'Speichern fehlgeschlagen: ' + e.message + ' (im Offline-Snapshot nicht möglich)';
+    btn.disabled = false;
+  }
+}
+
+el('tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('.tab');
+  if (!b) return;
+  TAB = b.dataset.tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === b));
+  render();
+});
+el('refresh').addEventListener('click', load);
+load();
+</script>
+</body>
+</html>

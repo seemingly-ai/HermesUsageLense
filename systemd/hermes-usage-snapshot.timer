@@ -1,0 +1,9 @@
+[Unit]
+Description=Hourly offline snapshot of the Hermes usage dashboard
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

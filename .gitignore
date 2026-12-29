@@ -1,0 +1,13 @@
+# local state that must never be committed
+prices.json
+config.json
+snapshot.html
+data.json
+*.db
+*.db-shm
+*.db-wal
+.env
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

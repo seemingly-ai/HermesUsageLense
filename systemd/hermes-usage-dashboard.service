@@ -1,0 +1,14 @@
+[Unit]
+Description=Hermes usage dashboard (HTTP, default port 8643)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=@PYTHON@ @HERMES_HOME@/scripts/usage_server.py
+Environment=PYTHONUNBUFFERED=1
+Environment=HERMES_HOME=@HERMES_HOME@
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
