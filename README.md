@@ -20,7 +20,7 @@ Browser am Desktop oder Handy im LAN geöffnet.
 > eigenständiger Snapshot mit erfundenen Beispieldaten (3 Agenten, 4 Projekte,
 > 2 Modelle, eingetragene Preise, Kontext-Tab). Lokal herunterladen und im
 > Browser öffnen – oder direkt über
-> [htmlpreview](https://htmlpreview.github.io/?https://github.com/seemingly-ai/HermesUsageLense/blob/main/examples/demo.html).
+> [htmlpreview](https://seemingly-ai.github.io/HermesUsageLense/demo.html).
 > Kein Server nötig, keine echten Daten enthalten.
 
 ## Inhaltsverzeichnis
