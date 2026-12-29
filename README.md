@@ -1,4 +1,6 @@
-# Hermes Usage Dashboard
+# Tokenledger
+
+*Nutzungs-Dashboard für Hermes Agent.*
 
 Ein kleines, eigenständiges Web-Dashboard, das die Nutzung deines
 [Hermes Agent](https://hermes-agent.nousresearch.com/docs) sichtbar macht:
@@ -18,7 +20,7 @@ Browser am Desktop oder Handy im LAN geöffnet.
 > eigenständiger Snapshot mit erfundenen Beispieldaten (3 Agenten, 4 Projekte,
 > 2 Modelle, eingetragene Preise, Kontext-Tab). Lokal herunterladen und im
 > Browser öffnen – oder direkt über
-> [htmlpreview](https://htmlpreview.github.io/?https://github.com/seemingly-ai/hermes-usage-dashboard/blob/main/examples/demo.html).
+> [htmlpreview](https://htmlpreview.github.io/?https://github.com/seemingly-ai/tokenledger/blob/main/examples/demo.html).
 > Kein Server nötig, keine echten Daten enthalten.
 
 ## Inhaltsverzeichnis
@@ -81,8 +83,8 @@ Dazu:
 ### Schnellweg (Linux, systemd-User-Service)
 
 ```bash
-git clone git@github.com:seemingly-ai/hermes-usage-dashboard.git
-cd hermes-usage-dashboard
+git clone git@github.com:seemingly-ai/tokenledger.git
+cd tokenledger
 ./install.sh
 ```
 
@@ -413,7 +415,7 @@ Der mitgelieferte systemd-Timer schreibt ihn stündlich neu.
 ## Projektstruktur
 
 ```
-hermes-usage-dashboard/
+tokenledger/
 ├── README.md
 ├── LICENSE                       MIT
 ├── install.sh                    kopiert Dateien, rendert & startet systemd-Units
@@ -423,7 +425,7 @@ hermes-usage-dashboard/
 │   └── usage_snapshot.py         schreibt die eigenständige snapshot.html
 ├── dashboard/
 │   └── index.html                das komplette Frontend (HTML+CSS+JS, ohne Build)
-├── systemd/
+├── systemd/                      (Unit-Namen bleiben `hermes-usage-dashboard.*`)
 │   ├── hermes-usage-dashboard.service
 │   ├── hermes-usage-snapshot.service
 │   └── hermes-usage-snapshot.timer
