@@ -1090,5 +1090,134 @@
    }
   ],
   "compactions_total": 3
+ },
+ "skills": {
+  "profiles": [
+   {
+    "profile": "demo-profile",
+    "active": 12,
+    "disabled": 18,
+    "index_bytes": 1180,
+    "index_tokens": 295,
+    "baseline_skills": 77,
+    "baseline_bytes": 6114,
+    "delta_bytes": -4934
+   },
+   {
+    "profile": "demo-archive",
+    "active": 5,
+    "disabled": 25,
+    "index_bytes": 420,
+    "index_tokens": 105,
+    "baseline_skills": 77,
+    "baseline_bytes": 3323,
+    "delta_bytes": -2903
+   }
+  ],
+  "top": [
+   {
+    "skill": "demo-skill",
+    "profile": "demo-profile",
+    "calls": 14,
+    "last_used": 1798546200
+   },
+   {
+    "skill": "demo-notes",
+    "profile": "demo-archive",
+    "calls": 4,
+    "last_used": 1798545300
+   },
+   {
+    "skill": "demo-deploy",
+    "profile": "demo-profile",
+    "calls": 2,
+    "last_used": 1798537200
+   }
+  ],
+  "never_used": [
+   {
+    "profile": "demo-archive",
+    "skill": "demo-notes-extra"
+   },
+   {
+    "profile": "demo-archive",
+    "skill": "demo-report"
+   },
+   {
+    "profile": "demo-profile",
+    "skill": "demo-charts"
+   },
+   {
+    "profile": "demo-profile",
+    "skill": "demo-diagrams"
+   },
+   {
+    "profile": "demo-profile",
+    "skill": "demo-helpers"
+   }
+  ],
+  "disabled": [
+   {
+    "profile": "demo-archive",
+    "skill": "demo-legacy"
+   },
+   {
+    "profile": "demo-archive",
+    "skill": "demo-video"
+   },
+   {
+    "profile": "demo-profile",
+    "skill": "demo-legacy"
+   },
+   {
+    "profile": "demo-profile",
+    "skill": "demo-video"
+   }
+  ],
+  "history": [
+   {
+    "ts": 1798537200,
+    "date": "2026-12-29 10:00",
+    "profiles": {
+     "demo-profile": {
+      "active": 12,
+      "index_bytes": 1180
+     },
+     "demo-archive": {
+      "active": 5,
+      "index_bytes": 420
+     }
+    }
+   },
+   {
+    "ts": 1798540800,
+    "date": "2026-12-29 11:00",
+    "profiles": {
+     "demo-profile": {
+      "active": 12,
+      "index_bytes": 1180
+     },
+     "demo-archive": {
+      "active": 5,
+      "index_bytes": 420
+     }
+    }
+   },
+   {
+    "ts": 1798544400,
+    "date": "2026-12-29 12:00",
+    "profiles": {
+     "demo-profile": {
+      "active": 12,
+      "index_bytes": 1180
+     },
+     "demo-archive": {
+      "active": 5,
+      "index_bytes": 420
+     }
+    }
+   }
+  ],
+  "note": "Index-Größe aus dem erzeugten Skill-Index; Aufrufe zählbar erst seit tool_calls in state.db protokolliert werden."
  }
 }

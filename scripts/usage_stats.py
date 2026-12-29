@@ -16,6 +16,8 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
+import sys
 import time
 from collections import defaultdict
 
@@ -275,6 +277,272 @@ def _compaction_events(meta: dict) -> list:
     return events
 
 
+# ---- skills index / usage overview ----------------------------------------
+BASELINE_SKILLS = 77
+BASELINE_BYTES = {"default": 6114, "builder": 5966, "reviewer": 6043, "triage": 6111, "bibliothekar": 3323}
+SKILLS_HISTORY_PATH = os.path.join(HERMES, "dashboard", "skills-history.jsonl")
+SKILLS_HISTORY_THROTTLE = 3600
+SKILLS_HISTORY_LIMIT = 200
+SKILLS_INDEX_TTL = 300   # seconds; measurement spawns a Hermes-python subprocess
+SKILLS_INDEX_TIMEOUT = 120
+SKILLS_NOTE = "Index-Größe aus dem erzeugten Skill-Index; Aufrufe zählbar erst seit tool_calls in state.db protokolliert werden."
+_SKILLS_INDEX_CACHE = {"t": 0.0, "key": None, "data": None}
+
+# Runs in a python that can import hermes-agent (the service's /usr/bin/python3 has no ruamel).
+# One process measures every profile freshly (clear_snapshot forces a live catalog scan).
+_SKILLS_PROBE_CODE = r'''
+import json, os, re, sys
+from pathlib import Path
+req = json.loads(sys.argv[1])
+sys.path.insert(0, req["agent_path"])
+from agent import prompt_builder as pb
+out = {}
+for name, pdir in req["profiles"]:
+    try:
+        os.environ["HERMES_HOME"] = pdir
+        for k in ("HERMES_PLATFORM", "HERMES_SESSION_PLATFORM", "HERMES_PROFILE"):
+            os.environ.pop(k, None)
+        pb.clear_skills_system_prompt_cache(clear_snapshot=True)
+        txt = pb.build_skills_system_prompt(None, None, None, skills_dir_override=Path(pdir) / "skills")
+        m = re.search(r"<available_skills>\n?(.*?)</available_skills>", txt, re.S)
+        inner = m.group(1) if m else ""
+        names = []
+        for line in inner.splitlines():
+            mm = re.match(r"^\s{2,4}- (\S+?):(?:\s|$)", line)
+            if mm:
+                names.append(mm.group(1))
+        out[name] = {"active": len(names), "index_bytes": len(inner.encode("utf-8")), "names": names}
+    except Exception as exc:
+        out[name] = {"active": None, "index_bytes": None, "names": [], "error": str(exc)}
+print(json.dumps(out))
+'''
+
+
+def _read_disabled_skills(profile: str) -> list:
+    """Parse skills.disabled from the profile's config.yaml line by line (no PyYAML)."""
+    try:
+        lines = open(_config_path(profile), encoding="utf-8", errors="replace").read().splitlines()
+    except OSError:
+        return []
+    out = []
+    in_skills = False
+    in_disabled = False
+    for raw in lines:
+        line = raw.split("#", 1)[0].rstrip()
+        if not line.strip():
+            continue
+        m = re.match(r"^(\s*)([A-Za-z_][\w-]*):\s*(.*)$", line)
+        if not m:
+            if in_disabled and line.lstrip().startswith("- "):
+                val = line.lstrip()[2:].strip().strip("'\"")
+                if val:
+                    out.append(val)
+                continue
+            in_disabled = False
+            continue
+        indent, key, val = len(m.group(1)), m.group(2), m.group(3).strip().strip("'\"")
+        if indent == 0:
+            in_skills = (key == "skills" and val == "")
+            in_disabled = False
+            continue
+        if not in_skills:
+            continue
+        if key == "disabled" and val == "":
+            in_disabled = True
+        elif indent > 0:
+            in_disabled = False
+    return out
+
+
+def _skills_python_candidates() -> list:
+    cands = []
+    for pat in (os.path.join(HERMES, "installs", "*", "environments", "*", "venv", "bin", "python3"),
+                os.path.join(HERMES, "hermes-agent", "venv", "bin", "python3"),
+                os.path.join(HERMES, "hermes-agent", ".venv", "bin", "python3")):
+        cands += sorted(glob.glob(pat), reverse=True)
+    cands.append(sys.executable)
+    seen, out = set(), []
+    for c in cands:
+        if c and c not in seen and os.path.exists(c):
+            seen.add(c)
+            out.append(c)
+    return out
+
+
+def _measure_skills_index(pdirs: list) -> dict:
+    """Measure the generated skill index per profile via a fresh Hermes-python subprocess."""
+    agent_path = os.path.join(HERMES, "hermes-agent")
+    if not os.path.isdir(agent_path) or not pdirs:
+        return {}
+    key = (HERMES, tuple(pdirs))
+    now = time.time()
+    c = _SKILLS_INDEX_CACHE
+    if c["key"] == key and c["data"] is not None and now - c["t"] < SKILLS_INDEX_TTL:
+        return c["data"]
+    req = json.dumps({"agent_path": agent_path, "profiles": [[n, p] for n, p in pdirs]})
+    env = dict(os.environ)
+    env["HERMES_HOME"] = HERMES
+    data = {}
+    for py in _skills_python_candidates():
+        try:
+            proc = subprocess.run([py, "-c", _SKILLS_PROBE_CODE, req], capture_output=True,
+                                  text=True, timeout=SKILLS_INDEX_TIMEOUT, env=env)
+            if proc.returncode != 0:
+                continue
+            lines = [l for l in (proc.stdout or "").splitlines() if l.strip()]
+            parsed = json.loads(lines[-1]) if lines else None
+            if isinstance(parsed, dict) and parsed:
+                data = parsed
+                break
+        except Exception:
+            continue
+    c.update(t=now, key=key, data=data)
+    return data
+
+
+def _skill_calls(dbs: dict) -> dict:
+    """Aggregate skill_view/skill_manage calls per (profile, skill) from messages.tool_calls."""
+    usage = {}
+    for prof, path in dbs.items():
+        try:
+            c = _ro(path)
+        except Exception:
+            continue
+        try:
+            for r in c.execute(
+                "select tool_calls, timestamp from messages"
+                " where tool_calls is not null and tool_calls != ''"
+            ):
+                try:
+                    calls = json.loads(r["tool_calls"] or "[]")
+                except Exception:
+                    continue
+                if not isinstance(calls, list):
+                    continue
+                try:
+                    ts = float(r["timestamp"] or 0)
+                except (TypeError, ValueError):
+                    ts = 0.0
+                for tc in calls:
+                    if not isinstance(tc, dict):
+                        continue
+                    fn = tc.get("function") if isinstance(tc.get("function"), dict) else tc
+                    name = fn.get("name") or tc.get("name")
+                    if name not in ("skill_view", "skill_manage"):
+                        continue
+                    args = fn.get("arguments", fn.get("input"))
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except Exception:
+                            continue
+                    if not isinstance(args, dict):
+                        continue
+                    skill = args.get("name") or args.get("skill")
+                    if not isinstance(skill, str) or not skill.strip():
+                        continue
+                    skill = skill.strip()
+                    u = usage.setdefault((prof, skill), {"calls": 0, "last_used": 0})
+                    u["calls"] += 1
+                    if ts > u["last_used"]:
+                        u["last_used"] = int(ts)
+        except Exception:
+            pass
+        finally:
+            c.close()
+    return usage
+
+
+def _skills_history(snapshot: dict) -> list:
+    """Read skills-history.jsonl, append at most one entry per hour, return last N points."""
+    path = SKILLS_HISTORY_PATH
+    entries = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(e, dict) and isinstance(e.get("ts"), (int, float)):
+                    entries.append({"ts": int(e["ts"]),
+                                    "profiles": e.get("profiles") if isinstance(e.get("profiles"), dict) else {}})
+    except OSError:
+        entries = []
+    now = int(time.time())
+    last_ts = max((e["ts"] for e in entries), default=None)
+    if last_ts is None or now - last_ts >= SKILLS_HISTORY_THROTTLE:
+        entry = {"ts": now, "profiles": snapshot}
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            entries.append(entry)
+        except OSError:
+            pass
+    entries.sort(key=lambda e: e["ts"])
+    out = []
+    for e in entries[-SKILLS_HISTORY_LIMIT:]:
+        out.append({
+            "ts": e["ts"],
+            "date": time.strftime("%Y-%m-%d %H:%M", time.localtime(e["ts"])),
+            "profiles": e["profiles"],
+        })
+    return out
+
+
+def _build_skills_block(dbs: dict) -> dict:
+    names_sorted = sorted(dbs, key=lambda x: (x != "default", x))
+    pdirs = [(p, HERMES if p == "default" else os.path.join(HERMES, "profiles", p)) for p in names_sorted]
+    try:
+        measured = _measure_skills_index(pdirs)
+    except Exception:
+        measured = {}
+    usage = _skill_calls(dbs)
+    profiles_out, never_used, disabled_out = [], [], []
+    for p in names_sorted:
+        disabled = _read_disabled_skills(p)
+        for d in disabled:
+            disabled_out.append({"profile": p, "skill": d})
+        m = measured.get(p) if isinstance(measured, dict) else None
+        m = m if isinstance(m, dict) else {}
+        active = m.get("active") if isinstance(m.get("active"), int) else None
+        ib = m.get("index_bytes") if isinstance(m.get("index_bytes"), int) else None
+        bb = BASELINE_BYTES.get(p)
+        profiles_out.append({
+            "profile": p,
+            "active": active,
+            "disabled": len(disabled),
+            "index_bytes": ib,
+            "index_tokens": (ib // 4) if isinstance(ib, int) else None,
+            "baseline_skills": BASELINE_SKILLS,
+            "baseline_bytes": bb,
+            "delta_bytes": (ib - bb) if (isinstance(ib, int) and isinstance(bb, int)) else None,
+        })
+        used_here = {s for (pp, s) in usage if pp == p}
+        idx_names = m.get("names") if isinstance(m.get("names"), list) else []
+        for nm in sorted({n for n in idx_names if isinstance(n, str) and n}):
+            if not any(u == nm or u.startswith(nm + ":") for u in used_here):
+                never_used.append({"profile": p, "skill": nm})
+    top_rows = [
+        {"skill": s, "profile": p, "calls": v["calls"], "last_used": v["last_used"]}
+        for (p, s), v in usage.items()
+    ]
+    top_rows.sort(key=lambda r: (-r["calls"], -r["last_used"], r["skill"], r["profile"]))
+    snap = {r["profile"]: {"active": r["active"], "index_bytes": r["index_bytes"]} for r in profiles_out}
+    return {
+        "profiles": profiles_out,
+        "top": top_rows[:25],
+        "never_used": never_used,
+        "disabled": disabled_out,
+        "history": _skills_history(snap),
+        "note": SKILLS_NOTE,
+    }
+
+
 def build() -> dict:
     cfg = load_config()
     prices = load_prices()
@@ -465,6 +733,11 @@ def build() -> dict:
     days = sorted(daily)[-30:]
     ctx_sessions.sort(key=lambda s: s["last_activity"], reverse=True)
     compactions = _compaction_events(sess_meta)
+    try:
+        skills_block = _build_skills_block(dbs)
+    except Exception:
+        skills_block = {"profiles": [], "top": [], "never_used": [], "disabled": [],
+                        "history": [], "note": SKILLS_NOTE}
     context_block = {
         "main_profile": "default",
         "profiles": [ctx_limits[p] for p in sorted(ctx_limits, key=lambda x: (x != "default", x))],
@@ -530,6 +803,7 @@ def build() -> dict:
         "sessions_top": top[:15],
         "unlinked_sessions": unlinked,
         "context": context_block,
+        "skills": skills_block,
     }
 
 

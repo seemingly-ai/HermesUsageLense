@@ -116,6 +116,7 @@
     <button class="tab" data-tab="models" data-tip-key="tab-models">Modelle</button>
     <button class="tab" data-tab="history" data-tip-key="tab-history">Verlauf</button>
     <button class="tab" data-tab="sessions" data-tip-key="tab-sessions">Sessions</button>
+    <button class="tab" data-tab="skills" data-tip-key="tab-skills">Skills</button>
   </nav>
 
   <main id="main"><div class="empty">Lade Daten …</div></main>
@@ -210,6 +211,7 @@ const GLOSSARY = {
   'tab-models': ['Modelle', 'Preise eintragen (€ pro 100 Mio Tokens), Verbrauch je Modell/Provider und Nebenaufgaben wie Kompression.'],
   'tab-history': ['Verlauf', 'Input-Tokens pro Tag, gestapelt nach Agent, und Tagestabelle.'],
   'tab-sessions': ['Sessions', 'Die 15 Sessions mit dem größten Input-Token-Verbrauch.'],
+  'tab-skills': ['Skills', 'Skill-Index je Profil: aktive und deaktivierte Skills, Index-Größe (Bytes/~Tokens), Abweichung zur 77-Skill-Baseline, Nutzung und Zeitreihe.'],
 
   // KPIs
   'k-sessions': ['Sessions', 'Zählt jede gespeicherte Session in state.db – ein Chat, ein Cron-Lauf und jeder Worker-Lauf sind je eine Session.'],
@@ -297,6 +299,15 @@ const GLOSSARY = {
   'sessions-head': ['Grösste Sessions nach Input-Tokens', 'Die 15 Sessions mit dem höchsten Input – Kandidaten für zu lange Verläufe oder zu seltene Kompression.'],
   'ses-in': ['in', 'Input-Tokens der Session (Summe über alle Calls).'],
   'ses-out': ['out', 'Output-Tokens der Session (Antworten + Tool-Aufrufe).'],
+
+  // Skills-Tab
+  'sk-active': ['aktive Skills', 'Anzahl Skill-Zeilen im erzeugten Index dieses Profils. Mehr aktive Skills = längerer Index und mehr Prompt-Tokens in jedem einzelnen Call; weniger = schlankerer Prompt, aber Skills müssen per skill_view geladen werden.'],
+  'sk-disabled': ['deaktiviert', 'Einträge in skills.disabled der config.yaml dieses Profils (inkl. bundle:subskill wie obsidian:defuddle). Sie tauchen nicht im Index auf und werden dem Agenten gar nicht erst angeboten.'],
+  'sk-index': ['Index-Größe', 'UTF-8-Bytes des erzeugten <available_skills>-Index (ohne Tags), ~Tokens = Bytes ÷ 4. Größer = mehr System-Prompt-Tokens pro Call, also teurer und näher an der Kompressionsschwelle; kleiner = günstiger, dafür weniger Auswahl.'],
+  'sk-delta': ['Δ zur Baseline', 'Differenz der Index-Bytes gegen den 77-Skill-Baseline-Index (alle Skills aktiv). Negativ = Index ist geschrumpft, spart Prompt-Tokens; positiv = mehr Inhalt als in der Ausgangsbasis.'],
+  'sk-usage': ['Nutzung', 'Aufrufe von skill_view und skill_manage je Skill und Profil aus messages.tool_calls in state.db; letzte Nutzung als Zeitpunkt und relativ. Höhere Zahlen = häufiger nachgeladene Skills.'],
+  'sk-never': ['nie genutzt', 'Aktive Skills dieses Profils ohne registrierten Aufruf in seiner state.db. Viele nie genutzte Skills sind Kandidaten zum Deaktivieren (kürzerer Index).'],
+  'sk-history': ['Index-Verlauf', 'Zeitreihe der Index-Bytes je Profil aus skills-history.jsonl; bei jedem build() höchstens ein Messpunkt pro Stunde. Steigende Kurve = Index wächst (mehr Prompt-Kosten pro Call).'],
 };
 
 function T(key, label) {
@@ -499,6 +510,116 @@ function render() {
         <div class="sm"><span class="chip" style="background:${color(s.agent)};border-color:transparent;color:#fff">${esc(s.agent)}</span>
         <span class="chip">${esc(s.project)}</span> ${when} · ${short(s.input)} ${T('ses-in')} · ${short(s.output)} ${T('ses-out')} · ${num(s.api_calls)} ${T('col-calls')} · ${num(s.tools)} ${T('col-tools')}${s.cost ? ' · ' + euro(s.cost) : ''}</div></div>`;
     }).join('') + `</div>`;
+  }
+  if (TAB === 'skills') {
+    const sk = d.skills || { profiles: [], top: [], never_used: [], disabled: [], history: [], note: '' };
+    const profs = sk.profiles || [];
+    const DASH = '–';
+    if (!profs.length) {
+      html += `<div class="card"><div class="empty">Keine Skill-Daten gefunden.</div></div>`;
+    } else {
+      html += `<div class="card"><h2>Skill-Index je Profil</h2>` + profs.map(p => {
+        const active = p.active == null ? DASH : num(p.active);
+        const dis = p.disabled == null ? DASH : num(p.disabled);
+        const bytes = p.index_bytes == null ? DASH : num(p.index_bytes);
+        const toks = p.index_tokens == null ? DASH : short(p.index_tokens);
+        let delta = DASH, dstyle = '';
+        if (p.delta_bytes != null && p.baseline_bytes != null) {
+          const diff = p.delta_bytes;
+          delta = (diff > 0 ? '+' : diff < 0 ? '−' : '') + num(Math.abs(diff)) + ' B';
+          dstyle = diff <= 0 ? 'color:#059669' : 'color:#d97706';
+        }
+        const baseNote = p.baseline_bytes != null
+          ? ` <span class="sub">(Baseline: ${num(p.baseline_skills || 77)} Skills · ${num(p.baseline_bytes)} B)</span>` : '';
+        return `<div class="proj"><div class="t"><span class="chip" style="background:${color(p.profile)};border-color:transparent;color:#fff">${esc(p.profile)}</span></div>
+          <div class="m"><span>${T('sk-active')} <b>${active}</b></span><span>${T('sk-disabled')} <b>${dis}</b></span>
+          <span>${T('sk-index')} <b>${bytes} B</b> (~${toks} Tokens)</span>
+          <span>${T('sk-delta')} <b style="${dstyle}">${delta}</b>${baseNote}</span></div></div>`;
+      }).join('') + `<p class="hint">${esc(sk.note || '')}</p></div>`;
+
+      const top = sk.top || [];
+      html += `<div class="card"><h2>${T('sk-usage')}</h2>`;
+      if (!top.length) {
+        html += `<div class="empty">Noch keine Aufrufe von skill_view oder skill_manage protokolliert.</div>`;
+      } else {
+        const maxC = Math.max(...top.map(x => x.calls || 0), 1);
+        const nowS = Date.now() / 1000;
+        html += top.map(x => {
+          const pct = Math.max(1.5, ((x.calls || 0) / maxC) * 100);
+          const last = x.last_used ? when(x.last_used) + ' · ' + ago(Math.max(0, nowS - x.last_used)) : DASH;
+          return `<div class="bar-row"><div class="name">${esc(x.skill)} <span class="sub">${esc(x.profile)}</span></div>` +
+            `<div class="track"><div class="fill" style="width:${pct.toFixed(2)}%;background:${color(x.profile)}"></div></div>` +
+            `<div class="val">${num(x.calls)} · ${esc(last)}</div></div>`;
+        }).join('');
+      }
+      html += `</div>`;
+
+      const nu = sk.never_used || [];
+      html += `<div class="card"><h2>${T('sk-never')}</h2>`;
+      if (!nu.length) {
+        html += `<div class="empty">Alle aktiven Skills wurden mindestens einmal aufgerufen (oder keine Index-Daten).</div>`;
+      } else {
+        const byP = {};
+        nu.forEach(x => { (byP[x.profile] = byP[x.profile] || []).push(x.skill); });
+        Object.keys(byP).forEach(pf => {
+          html += `<div class="sub" style="margin-top:8px"><b>${esc(pf)}</b> · ${num(byP[pf].length)}</div><div>` +
+            byP[pf].map(s => `<span class="chip">${esc(s)}</span>`).join('') + `</div>`;
+        });
+      }
+      html += `<p class="hint">Aufrufe zählen erst seit tool_calls in state.db protokolliert werden – ältere Sessions ohne diese Spalte fehlen in der Zählung, ein Skill kann also genutzt worden sein und trotzdem hier auftauchen.</p></div>`;
+
+      const dis = sk.disabled || [];
+      html += `<div class="card"><h2>${T('sk-disabled')}</h2>`;
+      if (!dis.length) {
+        html += `<div class="empty">Keine deaktivierten Skills konfiguriert.</div>`;
+      } else {
+        const byD = {};
+        dis.forEach(x => { (byD[x.profile] = byD[x.profile] || []).push(x.skill); });
+        Object.keys(byD).forEach(pf => {
+          html += `<div class="sub" style="margin-top:8px"><b>${esc(pf)}</b> · ${num(byD[pf].length)}</div>` +
+            `<div class="scroll">` + byD[pf].map(s => `<span class="chip">${esc(s)}</span>`).join('') + `</div>`;
+        });
+      }
+      html += `</div>`;
+
+      const hist = sk.history || [];
+      html += `<div class="card"><h2>${T('sk-history')}</h2>`;
+      if (!hist.length) {
+        html += `<div class="empty">Noch kein Messpunkt vorhanden.</div>`;
+      } else {
+        const pnames = [];
+        hist.forEach(h => Object.keys(h.profiles || {}).forEach(p => { if (pnames.indexOf(p) < 0) pnames.push(p); }));
+        let maxV = 1;
+        hist.forEach(h => Object.values(h.profiles || {}).forEach(v => {
+          if (v && typeof v.index_bytes === 'number' && v.index_bytes > maxV) maxV = v.index_bytes;
+        }));
+        const W = 300, H = 80;
+        const xAt = i => hist.length > 1 ? (i / (hist.length - 1)) * (W - 4) + 2 : W / 2;
+        const yAt = v => H - 4 - (Math.max(0, v) / maxV) * (H - 14);
+        let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="90" preserveAspectRatio="none" style="display:block">`;
+        svg += `<line x1="0" y1="${yAt(maxV).toFixed(1)}" x2="${W}" y2="${yAt(maxV).toFixed(1)}" stroke="var(--border)" stroke-width="1"/>`;
+        pnames.forEach(p => {
+          const pts = [];
+          hist.forEach((h, i) => {
+            const v = (h.profiles || {})[p];
+            if (v && typeof v.index_bytes === 'number') pts.push([xAt(i), yAt(v.index_bytes)]);
+          });
+          if (!pts.length) return;
+          if (pts.length > 1) {
+            svg += `<polyline fill="none" stroke="${color(p)}" stroke-width="2" points="${pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}"/>`;
+          }
+          pts.forEach(q => { svg += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.2" fill="${color(p)}"/>`; });
+        });
+        svg += `</svg>`;
+        html += svg +
+          `<div class="axis"><span>${esc(hist[0].date || '')}</span><span>${hist.length > 1 ? esc(hist[hist.length - 1].date || '') : 'erster Messpunkt'}</span></div>` +
+          `<div class="legend">` + pnames.map(p => `<span><i style="background:${color(p)}"></i>${esc(p)}</span>`).join('') + `</div>`;
+        if (hist.length < 2) {
+          html += `<p class="hint">Erster Messpunkt – die Zeitreihe füllt sich mit höchstens einem Eintrag pro Stunde.</p>`;
+        }
+      }
+      html += `</div>`;
+    }
   }
   el('main').innerHTML = html;
   if (TAB === 'models') { const b = el('savePrices'); if (b) b.addEventListener('click', savePrices); }
