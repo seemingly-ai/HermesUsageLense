@@ -2,6 +2,7 @@
 //   node tests/render_check.js [file.html]
 
 const fs=require('fs'), vm=require('vm');
+const isDemo = !process.argv[2];
 const html=fs.readFileSync(process.argv[2] || require('path').join(__dirname,'..','examples','demo.html'),'utf8');
 const blocks=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 const els={}; const mk=id=>els[id]||(els[id]={id,innerHTML:'',textContent:'',value:'',style:{},dataset:{},addEventListener(){},className:'',classList:{toggle(){},add(){},remove(){}}});
@@ -15,10 +16,32 @@ for (const t of ['overview','context','agents','projects','models','history','se
   const h=mk('main').innerHTML;
   ok(h.length>200,'tab '+t+' '+h.length);
   ok(!/undefined|NaN/.test(h), 'tab '+t+' undefined/NaN');
-  if(t==='overview') ok(h.includes('29,')||h.includes('128,')||h.includes('€')||h.includes('€'.normalize()),'cost shown');
+  if(t==='overview' && isDemo) ok(h.includes('€'),'cost shown');
   if(t==='context') ok(h.includes('Zuletzt aktive Session') && h.includes('80.000'),'context');
-  if(t==='models') ok((h.match(/class="price"/g)||[]).length===4,'price inputs');
-  if(t==='projects') ok(h.includes('Website Relaunch'),'projects');
+  if(t==='models' && isDemo) ok((h.match(/class="price"/g)||[]).length===4,'price inputs');
+  if(t==='projects' && isDemo) ok(h.includes('Website Relaunch'),'projects');
   if(t==='history') ok(h.includes('chart'),'chart');
 }
+// ---- Glossar-/Tooltip-Prüfung ----
+const G=vm.runInContext('GLOSSARY', ctx);
+const keys=Object.keys(G||{});
+ok(keys.length>=40,'glossary size '+keys.length);
+for(const k of keys){
+  const g=G[k];
+  ok(Array.isArray(g) && g[0] && g[1] && g[1].length>=25, 'glossary entry '+k);
+}
+const used=[...html.matchAll(/\bT\('([^']+)'/g)].map(m=>m[1]);
+for(const k of new Set(used)) ok(keys.includes(k),'missing glossary key '+k);
+for (const t of ['overview','context','agents','projects','models','history','sessions']) {
+  vm.runInContext(`TAB='${t}'; render();`, ctx);
+  const h=mk('main').innerHTML;
+  const tips=[...h.matchAll(/data-tip-key="([^"]+)"/g)].map(m=>m[1]);
+  ok(tips.length>=3,'tab '+t+' tips '+tips.length);
+  for(const k of tips) ok(keys.includes(k),'tab '+t+' unknown tip key '+k);
+}
+// showTip/hideTip mit Attrappen-Element
+ctx.__fake={dataset:{tipKey:'ctx-window'},getBoundingClientRect:()=>({left:50,top:50,width:80,height:16,bottom:66}),classList:{add(){},remove(){}}};
+vm.runInContext(`showTip(__fake); window.__tipAfterShow = el('tip').textContent; hideTip();`, ctx);
+ok((ctx.window.__tipAfterShow||'').includes('context_length'), 'showTip sets tooltip text');
+console.log('glossary keys: '+keys.length+', T() uses: '+new Set(used).size);
 console.log(fails? 'render check FAILED '+fails : 'render check: ALL OK');

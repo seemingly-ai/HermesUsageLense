@@ -84,6 +84,14 @@
   .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; line-height: 1.5; }
   .hidden { display: none; }
   .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .tip { border-bottom: 1px dotted var(--muted); cursor: help; }
+  .tip::after { content: '?'; font-size: 9px; vertical-align: super; margin-left: 1px; opacity: .7; font-weight: 500; }
+  .col[data-tip] { cursor: help; }
+  #tip { position: fixed; left: 0; top: 0; z-index: 60; max-width: min(320px, calc(100vw - 16px)); padding: 8px 10px;
+         border-radius: 10px; background: var(--text); color: var(--card); font-size: 12.5px; line-height: 1.45;
+         font-weight: 400; text-align: left; white-space: normal; text-transform: none; letter-spacing: 0;
+         box-shadow: 0 8px 24px rgba(0, 0, 0, .25); pointer-events: none; opacity: 0; transition: opacity .12s ease; }
+  #tip.on { opacity: 1; }
   @media (max-width: 430px) {
     .bar-row { grid-template-columns: 92px 1fr auto; font-size: 12.5px; }
     h1 { font-size: 19px; }
@@ -101,19 +109,20 @@
   </header>
 
   <nav class="tabs" id="tabs" role="tablist">
-    <button class="tab on" data-tab="overview">Übersicht</button>
-    <button class="tab" data-tab="context">Kontext</button>
-    <button class="tab" data-tab="agents">Agenten</button>
-    <button class="tab" data-tab="projects">Projekte</button>
-    <button class="tab" data-tab="models">Modelle</button>
-    <button class="tab" data-tab="history">Verlauf</button>
-    <button class="tab" data-tab="sessions">Sessions</button>
+    <button class="tab on" data-tab="overview" data-tip-key="tab-overview">Übersicht</button>
+    <button class="tab" data-tab="context" data-tip-key="tab-context">Kontext</button>
+    <button class="tab" data-tab="agents" data-tip-key="tab-agents">Agenten</button>
+    <button class="tab" data-tab="projects" data-tip-key="tab-projects">Projekte</button>
+    <button class="tab" data-tab="models" data-tip-key="tab-models">Modelle</button>
+    <button class="tab" data-tab="history" data-tip-key="tab-history">Verlauf</button>
+    <button class="tab" data-tab="sessions" data-tip-key="tab-sessions">Sessions</button>
   </nav>
 
   <main id="main"><div class="empty">Lade Daten …</div></main>
 
   <p class="note" id="note"></p>
 </div>
+<div id="tip" role="tooltip" aria-live="polite"></div>
 
 <script>
 const COLORS = {
@@ -190,26 +199,174 @@ function bars(rows, labelFn, valueFn, max) {
   }).join('');
 }
 
+// ---- Glossar: Hover-/Tap-Erklärungen für alle Fachbegriffe --------------------------------
+// Schlüssel -> [Beschriftung, Erklärung]
+const GLOSSARY = {
+  // Tabs
+  'tab-overview': ['Übersicht', 'Kennzahlen (KPIs) und Verteilung der Input-Tokens nach Agent, Quelle und Projekt.'],
+  'tab-context': ['Kontext', 'Füllstand des Kontextfensters: wie viele Tokens aktuell im Prompt stecken, ab wann Hermes zusammenfasst und was je Profil eingestellt ist.'],
+  'tab-agents': ['Agenten', 'Aufschlüsselung je Hermes-Profil (default, Worker wie builder/reviewer …). Jedes Profil hat eine eigene state.db und eigene Kompressionsgrenzen.'],
+  'tab-projects': ['Projekte', 'Zuordnung der Sessions zu Kanban-Projekten über worker_session_id oder gleichen Titel, plus Aufgabenstand.'],
+  'tab-models': ['Modelle', 'Preise eintragen (€ pro 100 Mio Tokens), Verbrauch je Modell/Provider und Nebenaufgaben wie Kompression.'],
+  'tab-history': ['Verlauf', 'Input-Tokens pro Tag, gestapelt nach Agent, und Tagestabelle.'],
+  'tab-sessions': ['Sessions', 'Die 15 Sessions mit dem größten Input-Token-Verbrauch.'],
+
+  // KPIs
+  'k-sessions': ['Sessions', 'Zählt jede gespeicherte Session in state.db – ein Chat, ein Cron-Lauf und jeder Worker-Lauf sind je eine Session.'],
+  'k-calls': ['API-Calls', 'Einzelne Anfragen an das Modell. Eine Session braucht viele Calls: jede Antwort und jeder Tool-Schritt ist einer. Mehr Tools/Cron-Läufe = mehr Calls.'],
+  'k-input': ['Input-Tokens', 'Alles, was pro Call ans Modell geht: System-Prompt, Tool-Definitionen und bisheriger Verlauf. Wird bei jedem Call erneut gezählt – langer Verlauf und häufige Calls sind der größte Kostenfaktor.'],
+  'k-output': ['Output-Tokens', 'Was das Modell erzeugt: Antworten, Tool-Aufrufe und Denktext. Pro Token meist mehrfach teurer als Input.'],
+  'k-tools': ['Tool-Calls', 'Ausgeführte Werkzeuge (Datei lesen, Terminal, Suche …). Jeder Tool-Call erzeugt einen weiteren API-Call und verlängert den Kontext.'],
+  'k-reasoning': ['Reasoning-Tokens', 'Denk-Tokens des Modells, sofern der Provider sie meldet. Sie werden wie Output berechnet, erscheinen aber meist nicht im Chat.'],
+  'k-cost': ['Kosten (geschätzt)', 'Tokens × deine Preise aus dem Tab Modelle (inkl. Nebenaufgaben). Keine Provider-Rechnung: Währung EUR, keine Umrechnung, keine Trennung von Cache-Treffern. Ohne Preise entfällt die Kachel.'],
+
+  // Verteilungen
+  'by-agent': ['Input-Tokens nach Agent', 'Wer (welches Profil) den meisten Kontext verbraucht. Balkenlänge = Input-Tokens, Farbe = Agent.'],
+  'by-source': ['Input-Tokens nach Quelle', 'Eingabekanal der Session: cli = Desktop/CLI, telegram/discord = Messenger, cron = geplante Läufe. Viel cron = viel Automatisierung.'],
+  'by-project': ['Input-Tokens nach Projekt', 'Verbrauch je Kanban-Projekt. Sessions ohne Verknüpfung landen im Fallback-Projekt (z. B. „ohne Projekt“).'],
+
+  // Kontext-Tab
+  'ctx-latest': ['Zuletzt aktive Session', 'Die jüngste Session der letzten 7 Tage mit gespeichertem Usage-Anchor (prompt_tokens des letzten Calls).'],
+  'ctx-used': ['aktuell belegt (Prompt-Tokens)', 'prompt_tokens des letzten Provider-Calls dieser Session: System-Prompt + Tools + Verlauf. Nicht die aufsummierten Input-Tokens. Sinkt nach einer Kompression oder wenn alte Tool-Ausgaben gekürzt werden.'],
+  'ctx-comp-from': ['Kompression ab', 'Ab dieser Token-Zahl fasst Hermes den Verlauf zusammen. Schwelle = min(threshold × Kontextfenster, threshold_tokens); bei Fenstern unter 512K gilt mindestens 0,75 (Floor). Kleiner = frühere, häufigere Kompression (günstigere Calls, aber mehr Detailverlust); größer = mehr Detail bleibt, höhere Kosten pro Call.'],
+  'ctx-window': ['Kontextfenster Modell', 'model.context_length: maximale Tokens, die das Modell in einem Call sieht. Größer = längere Gespräche ohne Kompression, aber jeder Call schleppt mehr Input-Tokens mit.'],
+  'ctx-headroom': ['Rest bis Kompression', 'Schwelle minus aktuell belegt. Wenig Rest heißt: der nächste größere Call kann die Zusammenfassung auslösen.'],
+  'ctx-compactions': ['Kompressionen (Logs)', 'Anzahl der Kompressionen im aktuellen agent.log (Profil default + Worker-Profile). Nach Log-Rotation verschwinden ältere Einträge.'],
+  'col-session': ['Session', 'Titel der Session, wie Hermes ihn in state.db speichert.'],
+  'col-agent': ['Agent', 'Hermes-Profil, das die Session ausführt (default = Direktchat, builder/reviewer = Kanban-Worker …).'],
+  'col-project': ['Projekt', 'Kanban-Projekt der Session, abgeleitet aus worker_session_id oder gleichem Titel.'],
+  'ctx-col-used': ['Belegt', 'Actueller Füllstand: prompt_tokens des letzten Provider-Calls dieser Session (System + Tools + Verlauf).'],
+  'ctx-col-threshold': ['Schwelle', 'Wirksame Kompressionsgrenze dieser Session (pro Profil unterschiedlich).'],
+  'ctx-col-load': ['Auslastung', 'Belegt ÷ Schwelle. Grün unter 80 %, gelb ab 80 %, rot ab 95 % – rot heißt: nächster Call komprimiert voraussichtlich.'],
+  'ctx-col-rest': ['Rest', 'Tokens bis zur Schwelle (Schwelle − belegt).'],
+  'ctx-col-msgs': ['Nachr.', 'Anzahl Nachrichten im Verlauf der Session. Jede Nachricht und jedes Tool-Ergebnis zählt.'],
+  'ctx-col-last': ['zuletzt', 'Zeitpunkt der letzten Aktivität dieser Session (relativ).'],
+
+  // Profiltabelle
+  'prof-head': ['Schwellen je Profil', 'Wie jedes Hermes-Profil (default + Worker) Kompression konfiguriert. Werte kommen aus config.yaml; Änderungen wirken beim nächsten Call, nicht rückwirkend.'],
+  'prof-window': ['Fenster', 'Kontextfenster des Profils (model.context_length).'],
+  'prof-threshold': ['Schwelle', 'Wirksame Kompressionsgrenze: threshold × Fenster, gedeckelt durch threshold_tokens, mindestens 0,75-Floor bei Fenstern unter 512K.'],
+  'prof-rule': ['Regel', 'threshold aus compression.threshold. Greift der Floor (Fenster < 512K), wird der Wert auf mindestens 0,75 angehoben: „0,5 → 0,75 (Floor)“. Höher = später komprimieren.'],
+  'prof-ttokens': ['threshold_tokens', 'Harte Token-Obergrenze für die Schwelle (compression.threshold_tokens). Niedrigerer Wert = frühere Kompression unabhängig vom Fenster; leer/„–“ = keine Kappung.'],
+  'prof-prune': ['Pruning ab', 'proactive_prune_tokens: ab dieser Größe werden alte Tool-Ausgaben/Nachrichten gekürzt, ohne volle Zusammenfassung. Niedriger = häufigeres Kürzen (billiger, mehr Verlust an Details).'],
+  'prof-idle': ['Idle-Kompakt', 'idle_compact_after_seconds: nach so viel Ruhe wird der Verlauf beim nächsten Gebrauch komprimiert. „aus“ = 0. Kürzer = Verlauf wird auch bei kurzen Pausen eingedampft.'],
+  'prof-micro': ['Micro', 'micro_compact: kürzt zwischen den vollen Kompressionen einzelne alte Tool-Ergebnisse. Spart Input-Tokens, kann Details kosten.'],
+  'prof-lastn': ['letzte N', 'protect_last_n: so viele letzte Nachrichten bleiben bei einer Kompression unverändert. Mehr = stabilerer Gesprächsfaden, größerer Tail.'],
+  'prof-tail': ['Ziel-Tail', 'target_ratio × wirksame Schwelle: so viele Tokens bleiben nach dem Zusammenfassen ungefähr übrig (20 % = auf ein Fünftel eindampfen). Größer = mehr Detail bleibt, kleinere Ersparnis.'],
+
+  // Kompressionen
+  'comp-head': ['Letzte Kompressionen', 'Jahrhundertereignisse aus den agent.log-Dateien: wann eine Session zusammengefasst wurde und um wie viel sie schrumpfte.'],
+  'comp-tokens': ['Tokens vorher → nachher', '„vorher“ = grobe Schätzung aus dem Log, „nachher“ = Tail, der anschließend per Provider-Usage bestätigt wird. Der Prozentwert ist die Einsparung.'],
+  'comp-msgs': ['Nachrichten', 'Nachrichtenzahl vor → nach dem Zusammenfassen.'],
+
+  // Agenten-Tabelle
+  'agents-head': ['Agenten', 'Verbrauch je Hermes-Profil. Jedes Profil kann eigenes Modell, eigene Preise und eigene Kompressionsgrenzen haben.'],
+  'col-sessions': ['Sessions', 'Anzahl Sessions dieses Agenten/Projekts.'],
+  'col-calls': ['Calls', 'Anzahl API-Calls (Anfragen an das Modell).'],
+  'col-input': ['Input', 'Summe der Input-Tokens (System-Prompt, Tools, Verlauf – pro Call neu gezählt).'],
+  'col-output': ['Output', 'Summe der Output-Tokens (Antworten, Tool-Aufrufe, Denktext).'],
+  'col-tools': ['Tools', 'Ausgeführte Tool-Calls (Datei lesen, Terminal, Suche …). Jeder Tool-Call erzeugt einen weiteren API-Call und verlängert den Kontext.'],
+  'col-avg': ['Ø In/Call', 'Input-Tokens ÷ Calls: durchschnittliche Prompt-Größe pro Anfrage. Hoch = langer Verlauf oder großer System-Prompt.'],
+  'col-cost': ['Kosten', 'Geschätzt aus deinen Preisen (Tab Modelle). Keine Provider-Rechnung.'],
+
+  // Projekte
+  'projects-head': ['Projekte', 'Input-Tokens je Kanban-Projekt, absteigend sortiert.'],
+  'projects-cards': ['Projekt-Karten', 'Je Projekt: Verbrauch und Aufgabenstand aus dem Kanban-Board.'],
+  'proj-cards': ['Karten', 'Kanban-Karten: erledigt / (erledigt + offen). Prozent = Erledigt-Anteil.'],
+  'proj-runs': ['Runs', 'Task-Runs: tatsächlich gestartete Worker-Läufe für dieses Projekt.'],
+  'proj-blocked': ['blockiert', 'Karten im Status „blocked“ – warten auf Entscheidung, Input oder Berechtigung.'],
+
+  // Modelle
+  'prices-head': ['Preise eintragen (€ pro 100 Mio Tokens)', 'Preise gelten je Modellname über alle Provider und werden in dashboard/prices.json im Hermes-Verzeichnis gespeichert.'],
+  'price-in': ['Input €/100M', 'Preis in Euro pro 100 Mio Input-Tokens. Listenpreis je 1 Mio Tokens mit 100 multiplizieren (0,15 → 15). Leer oder 0 = wird nicht berechnet.'],
+  'price-out': ['Output €/100M', 'Preis in Euro pro 100 Mio Output-Tokens (meist höher als Input). Leer oder 0 = wird nicht berechnet.'],
+  'models-head': ['Modelle (Hauptsessions)', 'Verbrauch der regulären Sessions je Modell und Provider (billing_provider). Nebenaufgaben stehen in der Tabelle darunter.'],
+  'col-model': ['Modell', 'Modellname, wie Hermes ihn speichert (mit Provider-Präfix); Preise hängen an genau diesem Namen.'],
+  'col-provider': ['Provider', 'Anbieter aus billing_provider (z. B. custom, openrouter, anthropic).'],
+  'col-input-total': ['Input gesamt', 'Summe der Input-Tokens über alle Sessions dieses Modells.'],
+  'col-output-total': ['Output gesamt', 'Summe der Output-Tokens über alle Sessions dieses Modells.'],
+  'tasks-head': ['Nebenaufgaben', 'Von Hermes selbst erzeugte Zusatz-Calls: compression (Verlauf zusammenfassen), background_review (Selbstprüfung), title, approval u. a. Sie kosten Tokens, tauchen aber in keiner Session auf.'],
+  'col-task': ['Aufgabe', 'Typ der Nebenaufgabe (task in session_model_usage).'],
+
+  // Verlauf
+  'hist-head': ['Input-Tokens pro Tag (log-Skala, gestapelt nach Agent)', 'Ein Balken pro Tag. Die Höhe nutzt eine Log-Skala: 10× mehr Tokens wirken als gleicher Zuwachs, kleine Tage bleiben sichtbar. Segmente = Anteil je Agent.'],
+  'col-date': ['Datum', 'Kalendertag (lokale Zeit).'],
+  'col-sessions-day': ['Sessions', 'Sessions, die an diesem Tag aktiv waren.'],
+
+  // Sessions-Tab
+  'sessions-head': ['Grösste Sessions nach Input-Tokens', 'Die 15 Sessions mit dem höchsten Input – Kandidaten für zu lange Verläufe oder zu seltene Kompression.'],
+  'ses-in': ['in', 'Input-Tokens der Session (Summe über alle Calls).'],
+  'ses-out': ['out', 'Output-Tokens der Session (Antworten + Tool-Aufrufe).'],
+};
+
+function T(key, label) {
+  const g = GLOSSARY[key];
+  if (!g) return esc(label == null ? key : label);
+  return `<span class="tip" tabindex="0" data-tip-key="${key}">${esc(label == null ? g[0] : label)}</span>`;
+}
+
+let tipEl = null;
+function tipTextOf(t) {
+  const g = t.dataset && t.dataset.tipKey ? GLOSSARY[t.dataset.tipKey] : null;
+  return g ? g[1] : (t.dataset ? t.dataset.tip || '' : '');
+}
+function showTip(t) {
+  const text = tipTextOf(t);
+  if (!text) return;
+  if (!tipEl) tipEl = el('tip');
+  if (!tipEl) return;
+  tipEl.textContent = text;
+  tipEl.classList.add('on');
+  const r = t.getBoundingClientRect ? t.getBoundingClientRect() : { left: 0, top: 0, width: 0, bottom: 0, height: 0 };
+  const tw = tipEl.offsetWidth || 280, th = tipEl.offsetHeight || 80;
+  const vw = window.innerWidth || 360, vh = window.innerHeight || 640;
+  let left = r.left + r.width / 2 - tw / 2;
+  left = Math.max(8, Math.min(left, vw - tw - 8));
+  let top = r.top - th - 8;
+  if (top < 8) top = r.bottom + 8;
+  if (top + th > vh - 8) top = Math.max(8, r.top - th - 8);
+  tipEl.style.left = left + 'px';
+  tipEl.style.top = top + 'px';
+}
+function hideTip() { if (tipEl) tipEl.classList.remove('on'); }
+if (document.addEventListener) {
+  const tipTarget = ev => (ev.target && ev.target.closest ? ev.target.closest('[data-tip-key],[data-tip]') : null);
+  document.addEventListener('mouseover', ev => { const t = tipTarget(ev); if (t) showTip(t); });
+  document.addEventListener('mouseout', ev => {
+    const t = tipTarget(ev);
+    if (t && !(ev.relatedTarget && t.contains && t.contains(ev.relatedTarget))) hideTip();
+  });
+  document.addEventListener('focusin', ev => { const t = tipTarget(ev); if (t) showTip(t); });
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('click', ev => {
+    const t = tipTarget(ev);
+    if (t && t.classList && t.classList.contains('tip')) showTip(t); else hideTip();
+  });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hideTip(); });
+  window.addEventListener('scroll', hideTip, true);
+  window.addEventListener('resize', hideTip);
+}
+
 function render() {
   const d = DATA;
   const k = d.kpis;
   let html = '';
   if (TAB === 'overview') {
     html += `<section class="kpis">
-      <div class="kpi"><div class="v">${num(k.sessions)}</div><div class="l">Sessions</div></div>
-      <div class="kpi"><div class="v">${num(k.api_calls)}</div><div class="l">API-Calls</div></div>
-      <div class="kpi"><div class="v">${short(k.input)}</div><div class="l">Input-Tokens</div></div>
-      <div class="kpi"><div class="v">${short(k.output)}</div><div class="l">Output-Tokens</div></div>
-      <div class="kpi"><div class="v">${num(k.tools)}</div><div class="l">Tool-Calls</div></div>
-      <div class="kpi"><div class="v">${short(k.reasoning)}</div><div class="l">Reasoning-Tokens</div></div>
-      ${d.has_prices ? `<div class="kpi"><div class="v">${euro(k.cost)}</div><div class="l">Kosten (geschätzt)</div></div>` : ''}
+      <div class="kpi"><div class="v">${num(k.sessions)}</div><div class="l">${T('k-sessions')}</div></div>
+      <div class="kpi"><div class="v">${num(k.api_calls)}</div><div class="l">${T('k-calls')}</div></div>
+      <div class="kpi"><div class="v">${short(k.input)}</div><div class="l">${T('k-input')}</div></div>
+      <div class="kpi"><div class="v">${short(k.output)}</div><div class="l">${T('k-output')}</div></div>
+      <div class="kpi"><div class="v">${num(k.tools)}</div><div class="l">${T('k-tools')}</div></div>
+      <div class="kpi"><div class="v">${short(k.reasoning)}</div><div class="l">${T('k-reasoning')}</div></div>
+      ${d.has_prices ? `<div class="kpi"><div class="v">${euro(k.cost)}</div><div class="l">${T('k-cost')}</div></div>` : ''}
     </section>`;
     const maxA = Math.max(...d.by_agent.map(r => r.input), 1);
-    html += `<div class="card"><h2>Input-Tokens nach Agent</h2>${bars(d.by_agent, r => r.agent, r => r.input, maxA)}</div>`;
+    html += `<div class="card"><h2>${T('by-agent')}</h2>${bars(d.by_agent, r => r.agent, r => r.input, maxA)}</div>`;
     const maxS = Math.max(...d.by_source.map(r => r.input), 1);
-    html += `<div class="card"><h2>Input-Tokens nach Quelle</h2>${bars(d.by_source, r => r.source, r => r.input, maxS)}</div>`;
+    html += `<div class="card"><h2>${T('by-source')}</h2>${bars(d.by_source, r => r.source, r => r.input, maxS)}</div>`;
     const maxP = Math.max(...d.by_project.map(r => r.input), 1);
-    html += `<div class="card"><h2>Input-Tokens nach Projekt</h2>${bars(d.by_project, r => r.name, r => r.input, maxP)}</div>`;
+    html += `<div class="card"><h2>${T('by-project')}</h2>${bars(d.by_project, r => r.name, r => r.input, maxP)}</div>`;
   }
   if (TAB === 'context') {
     const c = d.context || { profiles: [], sessions: [], compactions: [] };
@@ -219,22 +376,22 @@ function render() {
       html += `<div class="card"><div class="empty">Keine Session mit Nutzungsdaten gefunden.</div></div>`;
     } else {
       const p = Math.min(100, s.pct_threshold);
-      html += `<div class="card"><h2>Zuletzt aktive Session</h2>
+      html += `<div class="card"><h2>${T('ctx-latest')}</h2>
         <div class="sess"><div class="st">${esc(s.title)}</div>
           <div class="sm"><span class="chip" style="background:${color(s.agent)};border-color:transparent;color:#fff">${esc(s.agent)}</span><span class="chip">${esc(s.project)}</span>
           ${when(s.last_activity)} (${ago(s.ago_seconds)}) · ${num(s.messages)} Nachrichten · ${esc(shortModel(s.model))}</div></div>
         <div class="bigbar"><i style="width:${p.toFixed(1)}%;background:${pctColor(p)}"></i></div>
         <div class="sub"><b>${num(s.used)}</b> von <b>${num(s.threshold)}</b> Tokens bis zur Kompression (${pctStr(s.pct_threshold)}) · noch <b>${num(s.headroom)}</b> Tokens Luft · Fenster ${num(s.window)} Tokens (${pctStr(s.pct_window)} belegt)</div></div>`;
       html += `<section class="kpis">
-        <div class="kpi"><div class="v">${short(s.used)}</div><div class="l">aktuell belegt (Prompt-Tokens)</div></div>
-        <div class="kpi"><div class="v">${short(s.threshold)}</div><div class="l">Kompression ab</div></div>
-        <div class="kpi"><div class="v">${num(s.window)}</div><div class="l">Kontextfenster Modell</div></div>
-        <div class="kpi"><div class="v">${short(s.headroom)}</div><div class="l">Rest bis Kompression</div></div>
-        <div class="kpi"><div class="v">${num(c.compactions_total)}</div><div class="l">Kompressionen (Logs)</div></div>
+        <div class="kpi"><div class="v">${short(s.used)}</div><div class="l">${T('ctx-used')}</div></div>
+        <div class="kpi"><div class="v">${short(s.threshold)}</div><div class="l">${T('ctx-comp-from')}</div></div>
+        <div class="kpi"><div class="v">${num(s.window)}</div><div class="l">${T('ctx-window')}</div></div>
+        <div class="kpi"><div class="v">${short(s.headroom)}</div><div class="l">${T('ctx-headroom')}</div></div>
+        <div class="kpi"><div class="v">${num(c.compactions_total)}</div><div class="l">${T('ctx-compactions')}</div></div>
       </section>`;
     }
     html += `<div class="card"><h2>Sessions der letzten 7 Tage (${num(ses.length)} von ${num(c.sessions_count)})</h2><div class="scroll"><table>
-      <thead><tr><th>Session</th><th>Agent</th><th>Projekt</th><th>Belegt</th><th>Schwelle</th><th>Auslastung</th><th>Rest</th><th>Nachr.</th><th>zuletzt</th></tr></thead><tbody>` +
+      <thead><tr><th>${T('col-session')}</th><th>${T('col-agent')}</th><th>${T('col-project')}</th><th>${T('ctx-col-used')}</th><th>${T('ctx-col-threshold')}</th><th>${T('ctx-col-load')}</th><th>${T('ctx-col-rest')}</th><th>${T('ctx-col-msgs')}</th><th>${T('ctx-col-last')}</th></tr></thead><tbody>` +
       ses.map(x => {
         const p = Math.min(100, x.pct_threshold);
         return `<tr><td>${esc(x.title)}</td><td>${esc(x.agent)}</td><td>${esc(x.project)}</td>
@@ -244,8 +401,8 @@ function render() {
       }).join('') + `</tbody></table></div>
       <p class="hint">„Belegt“ = prompt_tokens des letzten Provider-Calls dieser Session (System-Prompt + Tools + Verlauf), nicht die aufsummierten Input-Tokens. Nach ~30 Min Ruhe kann idle_compact den Wert beim nächsten Gebrauch senken.</p></div>`;
     const profs = c.profiles || [];
-    html += `<div class="card"><h2>Schwellen je Profil</h2><div class="scroll"><table>
-      <thead><tr><th>Profil</th><th>Fenster</th><th>Schwelle</th><th>Regel</th><th>threshold_tokens</th><th>Pruning ab</th><th>Idle-Kompakt</th><th>Micro</th><th>letzte N</th><th>Ziel-Tail</th></tr></thead><tbody>` +
+    html += `<div class="card"><h2>${T('prof-head')}</h2><div class="scroll"><table>
+      <thead><tr><th>Profil</th><th>${T('prof-window')}</th><th>${T('prof-threshold')}</th><th>${T('prof-rule')}</th><th>${T('prof-ttokens')}</th><th>${T('prof-prune')}</th><th>${T('prof-idle')}</th><th>${T('prof-micro')}</th><th>${T('prof-lastn')}</th><th>${T('prof-tail')}</th></tr></thead><tbody>` +
       profs.map(p => {
         const rule = p.floor_applied ? `${String(p.base_ratio).replace('.', ',')} → ${String(p.effective_ratio).replace('.', ',')} (Floor)` : String(p.base_ratio).replace('.', ',');
         return `<tr><td>${esc(p.profile)}</td><td>${num(p.window)}</td><td><b>${num(p.threshold)}</b></td><td>${esc(rule)}</td>
@@ -255,8 +412,8 @@ function render() {
       }).join('') + `</tbody></table></div>
       <p class="hint">Schwelle = min(threshold × Fenster, threshold_tokens); bei Fenstern unter 512K wird threshold auf 0,75 angehoben (Floor, wirkt nur nach oben). Ziel-Tail = target_ratio × wirksame Schwelle, das bleibt nach dem Zusammenfassen ungefähr übrig; die letzten N Nachrichten bleiben unverändert.</p></div>`;
     const comp = c.compactions || [];
-    html += `<div class="card"><h2>Letzte Kompressionen</h2>` + (comp.length ? `<div class="scroll"><table>
-      <thead><tr><th>Zeit</th><th>Session</th><th>Agent</th><th>Tokens vorher → nachher</th><th>Nachrichten</th></tr></thead><tbody>` +
+    html += `<div class="card"><h2>${T('comp-head')}</h2>` + (comp.length ? `<div class="scroll"><table>
+      <thead><tr><th>Zeit</th><th>${T('col-session')}</th><th>${T('col-agent')}</th><th>${T('comp-tokens')}</th><th>${T('comp-msgs')}</th></tr></thead><tbody>` +
       comp.map(e => `<tr><td>${esc(e.time)}</td><td>${esc(e.title)}</td><td>${esc(e.agent)}</td>
         <td>${e.before ? num(e.before) + ' → ' : ''}${num(e.after)}${e.before ? ` <span class="sub">(−${Math.round(100 * (1 - e.after / e.before))}%)</span>` : ''}</td>
         <td>${e.messages_from != null ? num(e.messages_from) + ' → ' : ''}${num(e.messages_to)}</td></tr>`).join('') +
@@ -265,33 +422,33 @@ function render() {
   }
   if (TAB === 'agents') {
     const rows = d.by_agent.slice().sort((a, b) => b.input - a.input);
-    html += `<div class="card"><h2>Agenten</h2><div class="scroll"><table>
-      <thead><tr><th>Agent</th><th>Sessions</th><th>Calls</th><th>Input</th><th>Output</th><th>Tools</th><th>Ø In/Call</th>${d.has_prices ? '<th>Kosten</th>' : ''}</tr></thead><tbody>` +
+    html += `<div class="card"><h2>${T('agents-head')}</h2><div class="scroll"><table>
+      <thead><tr><th>${T('col-agent')}</th><th>${T('col-sessions')}</th><th>${T('col-calls')}</th><th>${T('col-input')}</th><th>${T('col-output')}</th><th>${T('col-tools')}</th><th>${T('col-avg')}</th>${d.has_prices ? `<th>${T('col-cost')}</th>` : ''}</tr></thead><tbody>` +
       rows.map(r => `<tr><td><span class="chip" style="background:${color(r.agent)};border-color:transparent;color:#fff">${esc(r.agent)}</span></td>
         <td>${num(r.sessions)}</td><td>${num(r.api_calls)}</td><td>${short(r.input)}</td><td>${short(r.output)}</td>
         <td>${num(r.tools)}</td><td>${short(r.api_calls ? r.input / r.api_calls : 0)}</td>${d.has_prices ? `<td>${euro(r.cost)}</td>` : ''}</tr>`).join('') +
       `</tbody></table></div></div>`;
-    html += `<div class="card"><h2>Input-Tokens nach Agent</h2>${bars(rows, r => r.agent, r => r.input, Math.max(...rows.map(r => r.input), 1))}</div>`;
+    html += `<div class="card"><h2>${T('by-agent')}</h2>${bars(rows, r => r.agent, r => r.input, Math.max(...rows.map(r => r.input), 1))}</div>`;
   }
   if (TAB === 'projects') {
     const rows = d.by_project.slice().sort((a, b) => b.input - a.input);
     const maxP = Math.max(...rows.map(r => r.input), 1);
-    html += `<div class="card"><h2>Projekte</h2>${bars(rows, r => r.name, r => r.input, maxP)}</div>`;
-    html += `<div class="card"><h2>Projekt-Karten</h2>` + rows.map(p => {
+    html += `<div class="card"><h2>${T('projects-head')}</h2>${bars(rows, r => r.name, r => r.input, maxP)}</div>`;
+    html += `<div class="card"><h2>${T('projects-cards')}</h2>` + rows.map(p => {
       const donePct = p.tasks_done + p.tasks_open > 0 ? Math.round(100 * p.tasks_done / (p.tasks_done + p.tasks_open)) : 0;
       return `<div class="proj"><div class="t">${esc(p.name)}</div>${p.description ? `<div class="d">${esc(p.description)}</div>` : ''}
-        <div class="m"><span>Sessions <b>${num(p.sessions)}</b></span><span>Calls <b>${num(p.api_calls)}</b></span>
-        <span>Input <b>${short(p.input)}</b></span><span>Output <b>${short(p.output)}</b></span>
-        ${d.has_prices ? `<span>Kosten <b>${euro(p.cost)}</b></span>` : ''}
-        ${p.tasks_done + p.tasks_open > 0 ? `<span>Karten <b>${p.tasks_done}/${p.tasks_done + p.tasks_open}</b> (${donePct}%)</span><span>Runs <b>${num(p.runs)}</b></span>` : ''}
-        ${p.tasks_blocked ? `<span>blockiert <b>${num(p.tasks_blocked)}</b></span>` : ''}</div></div>`;
+        <div class="m"><span>${T('col-sessions')} <b>${num(p.sessions)}</b></span><span>${T('col-calls')} <b>${num(p.api_calls)}</b></span>
+        <span>${T('col-input')} <b>${short(p.input)}</b></span><span>${T('col-output')} <b>${short(p.output)}</b></span>
+        ${d.has_prices ? `<span>${T('col-cost')} <b>${euro(p.cost)}</b></span>` : ''}
+        ${p.tasks_done + p.tasks_open > 0 ? `<span>${T('proj-cards')} <b>${p.tasks_done}/${p.tasks_done + p.tasks_open}</b> (${donePct}%)</span><span>${T('proj-runs')} <b>${num(p.runs)}</b></span>` : ''}
+        ${p.tasks_blocked ? `<span>${T('proj-blocked')} <b>${num(p.tasks_blocked)}</b></span>` : ''}</div></div>`;
     }).join('') + `</div>`;
   }
   if (TAB === 'models') {
     const priceRows = d.by_model_total || [];
-    html += `<div class="card"><h2>Preise eintragen (€ pro 100 Mio Tokens)</h2>` +
-      `<div class="scroll"><table><thead><tr><th>Modell</th><th>Input €/100M</th><th>Output €/100M</th>` +
-      `<th>Input gesamt</th><th>Output gesamt</th><th>Kosten</th></tr></thead><tbody>` +
+    html += `<div class="card"><h2>${T('prices-head')}</h2>` +
+      `<div class="scroll"><table><thead><tr><th>${T('col-model')}</th><th>${T('price-in')}</th><th>${T('price-out')}</th>` +
+      `<th>${T('col-input-total')}</th><th>${T('col-output-total')}</th><th>${T('col-cost')}</th></tr></thead><tbody>` +
       priceRows.map(r => `<tr><td>${esc(shortModel(r.model))}</td>
         <td><input class="price" type="text" inputmode="decimal" autocomplete="off" data-model="${esc(r.model)}" data-kind="in" value="${priceStr(r.price_in)}" placeholder="0" aria-label="Input-Preis ${esc(r.model)}"></td>
         <td><input class="price" type="text" inputmode="decimal" autocomplete="off" data-model="${esc(r.model)}" data-kind="out" value="${priceStr(r.price_out)}" placeholder="0" aria-label="Output-Preis ${esc(r.model)}"></td>
@@ -301,13 +458,13 @@ function render() {
       `<div class="savebar"><button class="primary" id="savePrices" type="button">Preise speichern</button><span class="sub" id="saveMsg"></span></div>` +
       `<p class="hint">Kosten = Tokens ÷ 100 Mio × Preis. Leer oder 0 = wird nicht berechnet. Tipp: Listenpreise deines Anbieters je 1 Mio Tokens mit 100 multiplizieren (0,15 → 15). Preise gelten je Modellname, über alle Provider; gespeichert in <code>dashboard/prices.json</code> im Hermes-Verzeichnis (<code>HERMES_HOME</code>).</p></div>`;
     const models = d.by_model.filter(m => m.input + m.output > 0 || m.sessions > 0);
-    html += `<div class="card"><h2>Modelle (Hauptsessions)</h2><div class="scroll"><table>
-      <thead><tr><th>Modell</th><th>Provider</th><th>Sessions</th><th>Calls</th><th>Input</th><th>Output</th>${d.has_prices ? '<th>Kosten</th>' : ''}</tr></thead><tbody>` +
+    html += `<div class="card"><h2>${T('models-head')}</h2><div class="scroll"><table>
+      <thead><tr><th>${T('col-model')}</th><th>${T('col-provider')}</th><th>${T('col-sessions')}</th><th>${T('col-calls')}</th><th>${T('col-input')}</th><th>${T('col-output')}</th>${d.has_prices ? `<th>${T('col-cost')}</th>` : ''}</tr></thead><tbody>` +
       models.map(r => `<tr><td>${esc(r.model)}</td><td>${esc(r.provider)}</td><td>${num(r.sessions)}</td>
         <td>${num(r.api_calls)}</td><td>${short(r.input)}</td><td>${short(r.output)}</td>${d.has_prices ? `<td>${euro(r.cost)}</td>` : ''}</tr>`).join('') +
       `</tbody></table></div></div>`;
-    html += `<div class="card"><h2>Nebenaufgaben</h2><div class="scroll"><table>
-      <thead><tr><th>Aufgabe</th><th>Modell</th><th>Calls</th><th>Input</th><th>Output</th>${d.has_prices ? '<th>Kosten</th>' : ''}</tr></thead><tbody>` +
+    html += `<div class="card"><h2>${T('tasks-head')}</h2><div class="scroll"><table>
+      <thead><tr><th>${T('col-task')}</th><th>${T('col-model')}</th><th>${T('col-calls')}</th><th>${T('col-input')}</th><th>${T('col-output')}</th>${d.has_prices ? `<th>${T('col-cost')}</th>` : ''}</tr></thead><tbody>` +
       d.by_task.map(r => `<tr><td>${esc(r.task)}</td><td>${esc(shortModel(r.model))}</td>
         <td>${num(r.api_calls)}</td><td>${short(r.input)}</td><td>${short(r.output)}</td>${d.has_prices ? `<td>${euro(r.cost)}</td>` : ''}</tr>`).join('') +
       `</tbody></table></div></div>`;
@@ -317,7 +474,7 @@ function render() {
     const agents = d.agents_seen;
     const log = v => Math.log10(1 + Math.max(0, v));
     const max = Math.max(...days.map(x => log(x.input)), 1);
-    html += `<div class="card"><h2>Input-Tokens pro Tag (log-Skala, gestapelt nach Agent)</h2>` +
+    html += `<div class="card"><h2>${T('hist-head')}</h2>` +
       `<div class="chart">` + days.map(x => {
         const tot = log(x.input);
         const h = max > 0 ? (tot / max) * 100 : 0;
@@ -326,21 +483,21 @@ function render() {
           const sh = tot > 0 ? (log(v) / tot) * h : 0;
           return `<div class="seg" style="height:${sh.toFixed(2)}%;background:${color(a)}"></div>`;
         }).join('');
-        return `<div class="col" title="${x.date}: ${num(x.input)} Input, ${num(x.sessions)} Sessions">${segs || `<div class="seg" style="height:${(h).toFixed(2)}%;background:var(--track)"></div>`}</div>`;
+        return `<div class="col" data-tip="${esc(x.date + ': ' + num(x.input) + ' Input-Tokens, ' + num(x.sessions) + ' Sessions')}">${segs || `<div class="seg" style="height:${(h).toFixed(2)}%;background:var(--track)"></div>`}</div>`;
       }).join('') + `</div>` +
       `<div class="axis"><span>${days.length ? days[0].date.slice(5) : ''}</span><span>${days.length ? days[days.length - 1].date.slice(5) : ''}</span></div>` +
       `<div class="legend">` + agents.map(a => `<span><i style="background:${color(a)}"></i>${esc(a)}</span>`).join('') + `</div></div>`;
     html += `<div class="card"><h2>Tage</h2><div class="scroll"><table>
-      <thead><tr><th>Datum</th><th>Sessions</th><th>Input</th><th>Output</th>${d.has_prices ? '<th>Kosten</th>' : ''}</tr></thead><tbody>` +
+      <thead><tr><th>${T('col-date')}</th><th>${T('col-sessions-day')}</th><th>${T('col-input')}</th><th>${T('col-output')}</th>${d.has_prices ? `<th>${T('col-cost')}</th>` : ''}</tr></thead><tbody>` +
       days.slice().reverse().map(x => `<tr><td>${x.date}</td><td>${num(x.sessions)}</td><td>${short(x.input)}</td><td>${short(x.output)}</td>${d.has_prices ? `<td>${euro(x.cost)}</td>` : ''}</tr>`).join('') +
       `</tbody></table></div></div>`;
   }
   if (TAB === 'sessions') {
-    html += `<div class="card"><h2>Grösste Sessions nach Input-Tokens</h2>` + d.sessions_top.map(s => {
+    html += `<div class="card"><h2>${T('sessions-head')}</h2>` + d.sessions_top.map(s => {
       const when = new Date(s.at * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
       return `<div class="sess"><div class="st">${esc(s.title)}</div>
         <div class="sm"><span class="chip" style="background:${color(s.agent)};border-color:transparent;color:#fff">${esc(s.agent)}</span>
-        <span class="chip">${esc(s.project)}</span> ${when} · ${short(s.input)} in · ${short(s.output)} out · ${num(s.api_calls)} Calls · ${num(s.tools)} Tools${s.cost ? ' · ' + euro(s.cost) : ''}</div></div>`;
+        <span class="chip">${esc(s.project)}</span> ${when} · ${short(s.input)} ${T('ses-in')} · ${short(s.output)} ${T('ses-out')} · ${num(s.api_calls)} ${T('col-calls')} · ${num(s.tools)} ${T('col-tools')}${s.cost ? ' · ' + euro(s.cost) : ''}</div></div>`;
     }).join('') + `</div>`;
   }
   el('main').innerHTML = html;

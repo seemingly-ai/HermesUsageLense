@@ -29,7 +29,8 @@ Browser am Desktop oder Handy im LAN geöffnet.
 - [Konfiguration](#konfiguration)
 - [Preise eintragen und Kosten](#preise-eintragen-und-kosten)
 - [Den Kontext-Tab verstehen](#den-kontext-tab-verstehen)
-- [Woher die Daten kommen](#woher-daten-kommen)
+- [Hover-Infos (Glossar)](#hover-infos-glossar)
+- [Woher die Daten kommen](#woher-die-daten-kommen)
 - [HTTP-API](#http-api)
 - [Offline-Snapshot](#offline-snapshot)
 - [Datenschutz und Sicherheit](#datenschutz-und-sicherheit)
@@ -60,6 +61,7 @@ Dazu:
   Hermes-Datenbanken geschrieben.
 - **Dunkles, responsives Layout**, auch am Handy brauchbar.
 - **Deutsche Oberfläche** (Titel und Labels sind in `dashboard/index.html` hart kodiert).
+- **Hover-Infos für Fachbegriffe**: Zeiger über KPI, Spaltenkopf oder Kompressionswert → kurze Erklärung samt Wirkung; am Handy reicht ein Tippen.
 
 ## Voraussetzungen
 
@@ -264,6 +266,42 @@ Profil) – erkannt an den Zeilen
 `context compression started: … tokens=~X` und
 `context compression done: … rough_tokens=~Y`.
 
+## Hover-Infos (Glossar)
+
+Jeder Fachbegriff im Dashboard ist unterstrichen und trägt ein kleines `?`.
+Mauszeiger darüber (oder Tippen/Fokusieren auf dem Handy) öffnet ein kleines
+Fenster mit zwei Teilen: was der Wert misst und – wo sinnvoll – welchen Einfluss
+eine Änderung der Einstellung hat.
+
+Abgedeckt sind:
+
+- **Kennzahlen** (Sessions, API-Calls, Input-/Output-/Reasoning-Tokens, Tool-Calls, geschätzte Kosten)
+- **Kontextwerte** (belegt, Schwelle, Fenster, Rest, Auslastung) und die Profil-Spalten
+  (`threshold`, `threshold_tokens`, Pruning ab, Idle-Kompakt, Micro, letzte N, Ziel-Tail)
+  inklusive der Formel und der Richtung „kleiner = frühere Kompression, größer = mehr Detail“.
+- **Tabellenköpfe, Projektkarten, Modelle/Nebenaufgaben, Verlaufs-Chart, Sessions** und die Tabs selbst.
+
+Technisch steckt alles in **einem** Objekt `GLOSSARY` in `dashboard/index.html`:
+Schlüssel → `[Beschriftung, Erklärung]`. Die Tabs `tab-*` und KPI-Kacheln hängen am
+Schlüssel, nicht am Text; ein neuer Begriff ist damit ein Einzeiler:
+
+```js
+// in dashboard/index.html, Objekt GLOSSARY
+'k-cache': ['Cache-Hits', 'Tokens, die der Provider aus dem Prompt-Cache beantwortet hat – deutlich günstiger als Miss.'],
+```
+
+Einbau im Markup:
+
+```js
+${T('k-cache')}                          // Beschriftung aus dem Glossar
+${T('col-cost', 'Kosten (EUR)')}         // eigener Text, Erklärung aus dem Glossar
+```
+
+`T()` escapet die Beschriftung, der Tooltip sitzt in `#tip` (Position `fixed`,
+wird am Viewport-Rand geklemmt, schließt bei Scroll/Escape). Der Test
+`node tests/render_check.js` prüft, dass jeder verwendete Schlüssel existiert und
+mindestens 25 Zeichen Erklärung hat.
+
 ## Woher die Daten kommen
 
 `usage_stats.py` öffnet nur Dateien innerhalb von `HERMES_HOME`:
@@ -401,7 +439,7 @@ hermes-usage-dashboard/
 
 ```bash
 python3 tests/test_usage_stats.py    # baut ein Wegwerf-HERMES_HOME, prüft Summen, Projekte, Kontext, Kosten
-node tests/render_check.js           # rendert examples/demo.html in allen 7 Tabs, sucht undefined/NaN
+node tests/render_check.js           # rendert examples/demo.html in allen 7 Tabs, sucht undefined/NaN, prüft Glossar/Tooltips
 node tests/render_check.js path/zu/index.html   # optional anderer Datei mit eingebetteten Daten
 ```
 
