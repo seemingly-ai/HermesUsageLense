@@ -1,5 +1,9 @@
 # Release-Stand – HermesUsageLense
 
+## Projektstatus
+- **Bereich:** privat · **Größe:** klein · **Aktiv:** nein – ruhend (im Einsatz)
+- **Fokusregel:** höchstens 1 großes + 1 kleines privates Projekt gleichzeitig aktiv, bis es benutzbar ist. Uni- und Arbeitsprojekte zählen nicht mit.
+
 > **Vorschlag (Stand 2026-12-31)**, abgeleitet aus `README.md`, Commit-Historie und Kanban-Board `hermesusagelense`. Wartet auf Bestätigung durch den Nutzer;
 > bei Bestätigung Status auf „bestätigt" setzen und ohne diese Kennzeichnung führen.
 
